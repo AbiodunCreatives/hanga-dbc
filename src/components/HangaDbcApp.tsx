@@ -525,7 +525,7 @@ export function HangaDbcApp() {
                   <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-stone">
                     Active Drops
                   </p>
-                  <p className="mt-1.5 font-mono text-2xl font-medium text-ink tabular-nums">
+                  <p className="mt-1.5 font-mono text-lg sm:text-2xl font-medium text-ink tabular-nums whitespace-nowrap">
                     {drops.length} Editions
                   </p>
                 </div>
@@ -533,7 +533,7 @@ export function HangaDbcApp() {
                   <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-stone">
                     Simulated Volume
                   </p>
-                  <p className="mt-1.5 font-mono text-2xl font-medium text-ink tabular-nums">
+                  <p className="mt-1.5 font-mono text-lg sm:text-2xl font-medium text-ink tabular-nums whitespace-nowrap">
                     {totalVolumeSol.toFixed(1)} SOL
                   </p>
                   <p className="text-[11px] font-mono text-stone tabular-nums">
@@ -544,7 +544,7 @@ export function HangaDbcApp() {
                   <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-stone">
                     Creator Fees Accrued
                   </p>
-                  <p className="mt-1.5 font-mono text-2xl font-medium text-emerald tabular-nums">
+                  <p className="mt-1.5 font-mono text-lg sm:text-2xl font-medium text-emerald tabular-nums whitespace-nowrap">
                     {totalCreatorFeesSol.toFixed(2)} SOL
                   </p>
                   <p className="text-[11px] font-mono text-stone tabular-nums">
@@ -555,7 +555,7 @@ export function HangaDbcApp() {
                   <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-stone">
                     Physical Fulfillment
                   </p>
-                  <p className="mt-1.5 font-mono text-2xl font-medium text-ink">3 Days</p>
+                  <p className="mt-1.5 font-mono text-lg sm:text-2xl font-medium text-ink whitespace-nowrap">3 Days</p>
                   <p className="text-[11px] text-stone">Custom framing via Hanga</p>
                 </div>
               </div>
