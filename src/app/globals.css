@@ -1,0 +1,60 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: #F7F6F3;
+    color: #111110;
+    overflow-x: hidden;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Apple-grade minimal range slider */
+input[type="range"].gallery-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  background: #E6E3DC;
+  border-radius: 9999px;
+  outline: none;
+}
+
+input[type="range"].gallery-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #FFFFFF;
+  border: 1.5px solid #111110;
+  box-shadow: 0 2px 6px rgba(17, 17, 16, 0.16);
+  cursor: pointer;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms ease;
+}
+
+input[type="range"].gallery-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.08);
+  border-color: #C84B28;
+}
+
+input[type="range"].gallery-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #FFFFFF;
+  border: 1.5px solid #111110;
+  box-shadow: 0 2px 6px rgba(17, 17, 16, 0.16);
+  cursor: pointer;
+}

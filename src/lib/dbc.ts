@@ -1,0 +1,525 @@
+export type FrameFinish = "obsidian" | "oak" | "walnut";
+export type FrameSize = "12x16" | "16x20" | "18x24";
+export type DeliveryCity = "Lagos" | "Abuja" | "Port Harcourt" | "International";
+
+export interface ArtDrop {
+  id: string;
+  symbol: string;
+  title: string;
+  artist: string;
+  origin: string;
+  medium: string;
+  year: string;
+  description: string;
+  image: string;
+  editionCap: number;
+  circulatingSupply: number; // active tokens held by collectors (not burned)
+  redeemedCount: number; // tokens burned for physical frames
+  basePriceSol: number;
+  peakMultiplier: number; // price multiplier at 100% minted
+  graduationTargetSol: number;
+  reserveSol: number;
+  volumeSol: number;
+  creatorFeePct: number; // e.g., 3.5 means 3.5%
+  creatorFeesEarnedSol: number;
+  antiSniperWindowMin: 5 | 15 | 30;
+  graduated: boolean;
+  defaultFinish: FrameFinish;
+}
+
+export interface TradeRecord {
+  id: string;
+  dropId: string;
+  dropTitle: string;
+  symbol: string;
+  type: "buy" | "sell" | "burn";
+  qty: number;
+  priceSol: number;
+  totalSol: number;
+  creatorFeeSol: number;
+  timestamp: string;
+  actor: string;
+  antiSniper?: boolean;
+}
+
+export interface RedemptionPass {
+  id: string;
+  dropId: string;
+  dropTitle: string;
+  artist: string;
+  symbol: string;
+  image: string;
+  editionNumber: number;
+  editionCap: number;
+  finish: FrameFinish;
+  size: FrameSize;
+  city: DeliveryCity;
+  recipient: string;
+  burnSignature: string;
+  createdAt: string;
+  etaText: string;
+}
+
+export const SOL_USD = 186.4;
+export const PROTOCOL_FEE_PCT = 0.25;
+export const INITIAL_WALLET_SOL = 25.0;
+
+export const FRAME_FINISHES: Record<
+  FrameFinish,
+  { label: string; shortLabel: string; swatch: string; note: string }
+> = {
+  obsidian: {
+    label: "Obsidian Matte Black",
+    shortLabel: "Matte Black",
+    swatch: "#191918",
+    note: "Kiln-dried hardwood, satin-matte gallery lacquer",
+  },
+  oak: {
+    label: "Natural White Oak",
+    shortLabel: "Natural Oak",
+    swatch: "#C6A47E",
+    note: "Hand-rubbed pale oak, fine open architectural grain",
+  },
+  walnut: {
+    label: "Deep Smoked Walnut",
+    shortLabel: "Deep Walnut",
+    swatch: "#4A3528",
+    note: "Warm dark walnut profile with mitered brass splines",
+  },
+};
+
+export const FRAME_SIZES: Record<
+  FrameSize,
+  { label: string; cm: string; ngnRef: string; scale: number }
+> = {
+  "12x16": {
+    label: '12 × 16"',
+    cm: "30 × 40 cm",
+    ngnRef: "₦7,500 value · Included",
+    scale: 0.84,
+  },
+  "16x20": {
+    label: '16 × 20"',
+    cm: "40 × 50 cm",
+    ngnRef: "₦10,500 value · Included",
+    scale: 0.94,
+  },
+  "18x24": {
+    label: '18 × 24"',
+    cm: "45 × 60 cm",
+    ngnRef: "₦13,000 value · Included",
+    scale: 1.04,
+  },
+};
+
+export const DELIVERY_CITIES: Record<
+  DeliveryCity,
+  { eta: string; carrier: string }
+> = {
+  Lagos: { eta: "1–2 Business Days", carrier: "Hanga Studio White-Glove Courier" },
+  Abuja: { eta: "2–3 Business Days", carrier: "Hanga Express Air Freight" },
+  "Port Harcourt": { eta: "2–3 Business Days", carrier: "Hanga Express Air Freight" },
+  International: { eta: "4–6 Business Days", carrier: "DHL Express Art Crate" },
+};
+
+export const ARTWORK_PRESETS = [
+  {
+    id: "lagos-dusk",
+    label: "Lagos Modernist",
+    image: "/art/lagos-dusk.jpg",
+    medium: "Archival Pigment Photography",
+  },
+  {
+    id: "indigo-study",
+    label: "Indigo Adire Linen",
+    image: "/art/indigo-study.jpg",
+    medium: "Natural Indigo on Raw Linen",
+  },
+  {
+    id: "bronze-silhouette",
+    label: "Benin Chiaroscuro",
+    image: "/art/bronze-silhouette.jpg",
+    medium: "Silver-Gelatin Fine Print",
+  },
+  {
+    id: "harmattan-horizon",
+    label: "Harmattan Savanna",
+    image: "/art/harmattan-horizon.jpg",
+    medium: "Medium-Format Landscape",
+  },
+];
+
+/**
+ * Total editions minted on the curve (circulating + burned/redeemed).
+ * Burning a token permanently removes physical supply while keeping historical scarcity on the curve.
+ */
+export function getTotalMinted(drop: ArtDrop): number {
+  return Math.min(drop.editionCap, drop.circulatingSupply + drop.redeemedCount);
+}
+
+export function getRemainingPhysicalFrames(drop: ArtDrop): number {
+  return Math.max(0, drop.editionCap - drop.redeemedCount);
+}
+
+export function getAvailableToMint(drop: ArtDrop): number {
+  return Math.max(0, drop.editionCap - getTotalMinted(drop));
+}
+
+/**
+ * Meteora Dynamic Bonding Curve spot price at a given minted supply count.
+ */
+export function priceAtSupply(
+  basePriceSol: number,
+  peakMultiplier: number,
+  editionCap: number,
+  supply: number
+): number {
+  const ratio = Math.max(0, Math.min(1, supply / Math.max(1, editionCap)));
+  const curveFactor = 1 + (peakMultiplier - 1) * Math.pow(ratio, 1.6);
+  return Number((basePriceSol * curveFactor).toFixed(4));
+}
+
+export function getCurrentPrice(drop: ArtDrop): number {
+  return priceAtSupply(
+    drop.basePriceSol,
+    drop.peakMultiplier,
+    drop.editionCap,
+    getTotalMinted(drop)
+  );
+}
+
+export function getGraduationProgress(drop: ArtDrop): number {
+  if (drop.graduated) return 100;
+  return Math.min(
+    100,
+    Math.round((drop.reserveSol / Math.max(1, drop.graduationTargetSol)) * 1000) / 10
+  );
+}
+
+export function getAntiSniperFeePct(drop: ArtDrop): number {
+  // Simulates launch minute 2 of antiSniperWindowMin where Meteora's dynamic fee decays smoothly
+  if (drop.antiSniperWindowMin === 5) return 18.0;
+  if (drop.antiSniperWindowMin === 15) return 14.5;
+  return 11.5;
+}
+
+export interface TradeQuote {
+  qty: number;
+  subtotalSol: number;
+  avgPriceSol: number;
+  spotBeforeSol: number;
+  spotAfterSol: number;
+  priceImpactPct: number;
+  creatorFeePct: number;
+  creatorFeeSol: number;
+  protocolFeeSol: number;
+  totalSol: number; // cost for buy, net proceeds for sell
+}
+
+export function quoteBuy(
+  drop: ArtDrop,
+  qty: number,
+  antiSniperActive: boolean
+): TradeQuote {
+  const minted = getTotalMinted(drop);
+  const clampedQty = Math.max(1, Math.min(qty, Math.max(1, drop.editionCap - minted)));
+  const spotBeforeSol = priceAtSupply(
+    drop.basePriceSol,
+    drop.peakMultiplier,
+    drop.editionCap,
+    minted
+  );
+
+  let subtotal = 0;
+  for (let i = 0; i < clampedQty; i++) {
+    subtotal += priceAtSupply(
+      drop.basePriceSol,
+      drop.peakMultiplier,
+      drop.editionCap,
+      minted + i + 0.5
+    );
+  }
+
+  const spotAfterSol = priceAtSupply(
+    drop.basePriceSol,
+    drop.peakMultiplier,
+    drop.editionCap,
+    minted + clampedQty
+  );
+
+  const effectiveCreatorPct = antiSniperActive
+    ? getAntiSniperFeePct(drop)
+    : drop.creatorFeePct;
+
+  const creatorFeeSol = subtotal * (effectiveCreatorPct / 100);
+  const protocolFeeSol = subtotal * (PROTOCOL_FEE_PCT / 100);
+  const totalSol = subtotal + creatorFeeSol + protocolFeeSol;
+  const avgPriceSol = subtotal / clampedQty;
+  const priceImpactPct =
+    spotBeforeSol > 0 ? ((spotAfterSol - spotBeforeSol) / spotBeforeSol) * 100 : 0;
+
+  return {
+    qty: clampedQty,
+    subtotalSol: subtotal,
+    avgPriceSol,
+    spotBeforeSol,
+    spotAfterSol,
+    priceImpactPct,
+    creatorFeePct: effectiveCreatorPct,
+    creatorFeeSol,
+    protocolFeeSol,
+    totalSol,
+  };
+}
+
+export function quoteSell(
+  drop: ArtDrop,
+  qty: number,
+  antiSniperActive: boolean
+): TradeQuote {
+  const minted = getTotalMinted(drop);
+  const clampedQty = Math.max(1, Math.min(qty, Math.max(1, drop.circulatingSupply)));
+  const spotBeforeSol = priceAtSupply(
+    drop.basePriceSol,
+    drop.peakMultiplier,
+    drop.editionCap,
+    minted
+  );
+
+  let subtotal = 0;
+  for (let i = 0; i < clampedQty; i++) {
+    subtotal += priceAtSupply(
+      drop.basePriceSol,
+      drop.peakMultiplier,
+      drop.editionCap,
+      Math.max(0, minted - i - 0.5)
+    );
+  }
+
+  const spotAfterSol = priceAtSupply(
+    drop.basePriceSol,
+    drop.peakMultiplier,
+    drop.editionCap,
+    Math.max(drop.redeemedCount, minted - clampedQty)
+  );
+
+  const effectiveCreatorPct = antiSniperActive
+    ? getAntiSniperFeePct(drop)
+    : drop.creatorFeePct;
+
+  const creatorFeeSol = subtotal * (effectiveCreatorPct / 100);
+  const protocolFeeSol = subtotal * (PROTOCOL_FEE_PCT / 100);
+  const totalSol = Math.max(0, subtotal - creatorFeeSol - protocolFeeSol);
+  const avgPriceSol = subtotal / clampedQty;
+  const priceImpactPct =
+    spotBeforeSol > 0 ? ((spotAfterSol - spotBeforeSol) / spotBeforeSol) * 100 : 0;
+
+  return {
+    qty: clampedQty,
+    subtotalSol: subtotal,
+    avgPriceSol,
+    spotBeforeSol,
+    spotAfterSol,
+    priceImpactPct,
+    creatorFeePct: effectiveCreatorPct,
+    creatorFeeSol,
+    protocolFeeSol,
+    totalSol,
+  };
+}
+
+export function getCurvePoints(
+  basePriceSol: number,
+  peakMultiplier: number,
+  editionCap: number,
+  steps = 40
+): { supply: number; price: number }[] {
+  const pts: { supply: number; price: number }[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const supply = (editionCap * i) / steps;
+    pts.push({
+      supply,
+      price: priceAtSupply(basePriceSol, peakMultiplier, editionCap, supply),
+    });
+  }
+  return pts;
+}
+
+export function formatSol(val: number, decimals = 2): string {
+  return `${val.toFixed(decimals)} SOL`;
+}
+
+export function formatUsd(sol: number): string {
+  const usd = sol * SOL_USD;
+  if (usd >= 1000) {
+    return `$${usd.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+  }
+  return `$${usd.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+}
+
+export function makeSimulatedSignature(): string {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let out = "5hNg";
+  for (let i = 0; i < 40; i++) {
+    out += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return out;
+}
+
+export const INITIAL_DROPS: ArtDrop[] = [
+  {
+    id: "lagos-dusk",
+    symbol: "$DUSK",
+    title: "Victoria Island, Dusk Study IV",
+    artist: "Tunde Adebayo",
+    origin: "Lagos, Nigeria",
+    medium: "Archival Pigment Print on 310gsm Cotton Rag",
+    year: "2026",
+    description:
+      "Sunlit modernist concrete geometry along Adeola Odeku captured at golden hour. Capped at 50 framed prints; each token trades freely on Meteora DBC or burns for 3-day framed delivery via Hanga.",
+    image: "/art/lagos-dusk.jpg",
+    editionCap: 50,
+    circulatingSupply: 30,
+    redeemedCount: 4,
+    basePriceSol: 0.45,
+    peakMultiplier: 3.1,
+    graduationTargetSol: 34,
+    reserveSol: 26.4,
+    volumeSol: 48.2,
+    creatorFeePct: 3.5,
+    creatorFeesEarnedSol: 1.69,
+    antiSniperWindowMin: 15,
+    graduated: false,
+    defaultFinish: "obsidian",
+  },
+  {
+    id: "indigo-study",
+    symbol: "$ADIRE",
+    title: "Adire Continuum No. 09",
+    artist: "Amaka Okafor",
+    origin: "Abeokuta / Lagos",
+    medium: "Natural Indigo Pigment Study on Raw Linen",
+    year: "2026",
+    description:
+      "A contemporary reduction of Abeokuta resist-dyed textiles into serene indigo tonal bands. Built on Meteora DBC so secondary collector liquidity streams perpetual 4% royalties back to the studio.",
+    image: "/art/indigo-study.jpg",
+    editionCap: 50,
+    circulatingSupply: 34,
+    redeemedCount: 7,
+    basePriceSol: 0.6,
+    peakMultiplier: 3.4,
+    graduationTargetSol: 48,
+    reserveSol: 43.8,
+    volumeSol: 79.6,
+    creatorFeePct: 4.0,
+    creatorFeesEarnedSol: 3.18,
+    antiSniperWindowMin: 15,
+    graduated: false,
+    defaultFinish: "oak",
+  },
+  {
+    id: "bronze-silhouette",
+    symbol: "$EDO",
+    title: "Edo Bronze Study II",
+    artist: "Osaze Igbinovia",
+    origin: "Benin City, Nigeria",
+    medium: "Chiaroscuro Silver-Gelatin Gallery Edition",
+    year: "2026",
+    description:
+      "Sculptural monochrome study of patinated Benin bronze contours under directional museum lighting. Anti-sniper curve configuration protects early collectors from launch-minute sweeps.",
+    image: "/art/bronze-silhouette.jpg",
+    editionCap: 50,
+    circulatingSupply: 20,
+    redeemedCount: 2,
+    basePriceSol: 0.55,
+    peakMultiplier: 2.9,
+    graduationTargetSol: 40,
+    reserveSol: 16.9,
+    volumeSol: 31.4,
+    creatorFeePct: 3.0,
+    creatorFeesEarnedSol: 0.94,
+    antiSniperWindowMin: 30,
+    graduated: false,
+    defaultFinish: "walnut",
+  },
+  {
+    id: "harmattan-horizon",
+    symbol: "$KANO",
+    title: "Harmattan Over Kano",
+    artist: "Zainab Abdullahi",
+    origin: "Kano, Nigeria",
+    medium: "Medium-Format Atmospheric Landscape Print",
+    year: "2026",
+    description:
+      "Quiet ivory Harmattan haze settling over warm ochre earth at dawn. Every edition token is backed 1:1 by a custom Hanga hardwood frame, ready to ship nationwide in three business days.",
+    image: "/art/harmattan-horizon.jpg",
+    editionCap: 50,
+    circulatingSupply: 17,
+    redeemedCount: 1,
+    basePriceSol: 0.4,
+    peakMultiplier: 2.8,
+    graduationTargetSol: 28,
+    reserveSol: 10.2,
+    volumeSol: 19.8,
+    creatorFeePct: 3.5,
+    creatorFeesEarnedSol: 0.69,
+    antiSniperWindowMin: 5,
+    graduated: false,
+    defaultFinish: "oak",
+  },
+];
+
+export const INITIAL_ACTIVITY: TradeRecord[] = [
+  {
+    id: "act-1",
+    dropId: "indigo-study",
+    dropTitle: "Adire Continuum No. 09",
+    symbol: "$ADIRE",
+    type: "burn",
+    qty: 1,
+    priceSol: 1.56,
+    totalSol: 1.56,
+    creatorFeeSol: 0,
+    timestamp: "12m ago",
+    actor: "8xK2...9mPq",
+  },
+  {
+    id: "act-2",
+    dropId: "lagos-dusk",
+    dropTitle: "Victoria Island, Dusk Study IV",
+    symbol: "$DUSK",
+    type: "buy",
+    qty: 2,
+    priceSol: 0.94,
+    totalSol: 1.95,
+    creatorFeeSol: 0.066,
+    timestamp: "28m ago",
+    actor: "3vN9...4tLr",
+  },
+  {
+    id: "act-3",
+    dropId: "bronze-silhouette",
+    dropTitle: "Edo Bronze Study II",
+    symbol: "$EDO",
+    type: "buy",
+    qty: 1,
+    priceSol: 0.81,
+    totalSol: 0.84,
+    creatorFeeSol: 0.024,
+    timestamp: "1h ago",
+    actor: "7pQ1...2cVx",
+  },
+  {
+    id: "act-4",
+    dropId: "harmattan-horizon",
+    dropTitle: "Harmattan Over Kano",
+    symbol: "$KANO",
+    type: "buy",
+    qty: 3,
+    priceSol: 0.52,
+    totalSol: 1.62,
+    creatorFeeSol: 0.055,
+    timestamp: "2h ago",
+    actor: "9mW4...6hJd",
+  },
+];
