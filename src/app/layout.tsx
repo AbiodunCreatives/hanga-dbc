@@ -1,9 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import {
-  Instrument_Serif,
-  Plus_Jakarta_Sans,
-  JetBrains_Mono,
-} from "next/font/google";
+import { Instrument_Serif, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
 const instrumentSerif = Instrument_Serif({
@@ -16,22 +12,15 @@ const instrumentSerif = Instrument_Serif({
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600"],
   variable: "--font-plus-jakarta-sans",
   display: "swap",
 });
 
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-jetbrains-mono",
-  display: "swap",
-});
-
 export const metadata: Metadata = {
-  title: "Hanga DBC — Phygital African Art Launchpad on Solana Devnet",
+  title: "Hanga DBC — Framed Art on Solana Devnet",
   description:
-    "Live on Solana Devnet: Limited-edition African art & framed prints launched on Meteora's Dynamic Bonding Curve, migrating to DAMM v2, with 1-token burn-to-redeem via Hanga.",
+    "Limited-edition framed prints priced on Meteora's Dynamic Bonding Curve and fulfilled by Hanga.",
   icons: {
     icon: "/brand/logo-dark.jpg",
     apple: "/brand/logo-dark.jpg",
@@ -52,7 +41,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${instrumentSerif.variable} ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
+      className={`${instrumentSerif.variable} ${plusJakartaSans.variable}`}
     >
       <body className="bg-canvas text-ink font-sans antialiased selection:bg-vermilion/15 selection:text-ink">
         {children}

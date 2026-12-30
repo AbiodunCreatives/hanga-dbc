@@ -1,26 +1,24 @@
 "use client";
 
-import React, { useState } from "react";
-import {
-  ArrowRight,
-  CheckCircle2,
-  ExternalLink,
-  Loader2,
-  Sparkles,
-  Wallet,
-} from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { ArrowUpRight, Loader2 } from "lucide-react";
 import { ARTWORK_PRESETS, FrameFinish } from "@/lib/dbc";
-import {
-  HANGA_DBC_CONFIG_KEY,
-  HANGA_DBC_DEPLOYMENT,
-  explorerAddressUrl,
-  explorerTxUrl,
-} from "@/lib/devnet-config";
-import { shortAddress } from "@/lib/wallet";
+import { explorerTxUrl } from "@/lib/devnet-config";
 import { FramedArtwork } from "./FramedArtwork";
+
+export interface LaunchPrefill {
+  presetId: string;
+  title: string;
+  symbol: string;
+  artist: string;
+  origin: string;
+  description: string;
+  finish: FrameFinish;
+}
 
 interface LaunchStudioProps {
   walletAddress: string | null;
+  prefill?: LaunchPrefill | null;
   onOpenWalletModal: () => void;
   onLiveLaunchDrop: (params: {
     name: string;
@@ -39,305 +37,212 @@ interface LaunchStudioProps {
 
 export function LaunchStudio({
   walletAddress,
+  prefill,
   onOpenWalletModal,
   onLiveLaunchDrop,
 }: LaunchStudioProps) {
-  const [title, setTitle] = useState("Indigo Study IV");
-  const [symbol, setSymbol] = useState("INDIGO");
-  const [artist, setArtist] = useState("Amara Okafor");
-  const [origin, setOrigin] = useState("Abeokuta, Nigeria");
-  const [description, setDescription] = useState(
-    "Contemporary Yoruba adire indigo resist-dye geometry on 310gsm Hahnemuhle cotton rag. Burn 1 token anytime for a framed print shipped by Hanga."
-  );
   const [presetId, setPresetId] = useState(
-    ARTWORK_PRESETS[1]?.id || ARTWORK_PRESETS[0].id
+    prefill?.presetId || ARTWORK_PRESETS[0].id
   );
-  const [defaultFinish, setDefaultFinish] = useState<FrameFinish>("obsidian");
-  const [busy, setBusy] = useState(false);
+  const [title, setTitle] = useState(prefill?.title || "African Roots");
+  const [symbol, setSymbol] = useState(prefill?.symbol || "ROOTS");
+  const [artist, setArtist] = useState(prefill?.artist || "Adaeze Nwosu");
+  const [origin, setOrigin] = useState(prefill?.origin || "Enugu, Nigeria");
+  const [description, setDescription] = useState(
+    prefill?.description ||
+      "50-edition framed print on Meteora DBC. Burn 1 token for 3-day Hanga delivery."
+  );
+  const [finish, setFinish] = useState<FrameFinish>(
+    prefill?.finish || "obsidian"
+  );
+  const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{
     ok: boolean;
     message: string;
     signature?: string;
-    baseMint?: string;
   } | null>(null);
 
-  const preset =
+  useEffect(() => {
+    if (prefill) {
+      setPresetId(prefill.presetId);
+      setTitle(prefill.title);
+      setSymbol(prefill.symbol);
+      setArtist(prefill.artist);
+      setOrigin(prefill.origin);
+      setDescription(prefill.description);
+      setFinish(prefill.finish);
+    }
+  }, [prefill]);
+
+  const activePreset =
     ARTWORK_PRESETS.find((p) => p.id === presetId) || ARTWORK_PRESETS[0];
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleLaunch(e: React.FormEvent) {
     e.preventDefault();
     if (!walletAddress) {
       onOpenWalletModal();
       return;
     }
-    setBusy(true);
+    setSubmitting(true);
     setResult(null);
-    try {
-      const res = await onLiveLaunchDrop({
-        name: title.trim() || "Untitled Edition",
-        symbol: symbol.trim().toUpperCase() || "ART",
-        artist: artist.trim() || "Independent Artist",
-        origin: origin.trim() || "Lagos, Nigeria",
-        description: description.trim(),
-        image: preset.image,
-      });
-      setResult(res);
-    } finally {
-      setBusy(false);
-    }
+    const res = await onLiveLaunchDrop({
+      name: title.trim(),
+      symbol: symbol.trim().toUpperCase().replace(/^\$/, ""),
+      artist: artist.trim(),
+      origin: origin.trim(),
+      description: description.trim(),
+      image: activePreset.image,
+    });
+    setSubmitting(false);
+    setResult(res);
   }
 
   return (
-    <div className="space-y-8">
-      <div className="max-w-2xl space-y-2">
-        <p className="text-xs font-mono uppercase tracking-[0.16em] text-stone">
-          Real Devnet Pool Factory · Meteora DBC
-        </p>
-        <h2 className="font-serif text-3xl sm:text-4xl tracking-tight text-ink">
-          Launch a 50-edition phygital art drop on Solana Devnet.
-        </h2>
-        <p className="text-sm text-stone leading-relaxed">
-          Every drop deploys a real SPL token mint and Meteora Dynamic Bonding
-          Curve pool under the verified Hanga DBC config (
-          <a
-            href={explorerAddressUrl(HANGA_DBC_CONFIG_KEY)}
-            target="_blank"
-            rel="noreferrer"
-            className="font-mono text-ink underline underline-offset-2 hover:text-vermilion"
-          >
-            {shortAddress(HANGA_DBC_CONFIG_KEY)}
-          </a>
-          ).
-        </p>
+    <div className="space-y-10 animate-gallery">
+      <div className="border-b border-hairline pb-6">
+        <p className="text-xs text-stone">Launch</p>
+        <h1 className="font-serif text-3xl sm:text-5xl text-ink mt-1">
+          Deploy a 50-edition art drop.
+        </h1>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <form
-          onSubmit={handleSubmit}
-          className="lg:col-span-7 rounded-2xl border border-hairline bg-surface p-6 space-y-5"
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+        <div className="lg:col-span-6 space-y-4">
+          <div className="bg-plinth px-6 py-12 sm:px-12 flex flex-col items-center justify-center gap-4">
+            <div className="w-[220px] sm:w-[270px]">
+              <FramedArtwork
+                src={activePreset.image}
+                alt={title}
+                finish={finish}
+                size="lg"
+                priority
+              />
+            </div>
+            <p className="text-xs text-stone">
+              50 editions · 80% artist fees · DAMM v2 at 2.79 SOL
+            </p>
+          </div>
+
+          <div className="grid grid-cols-7 gap-2">
+            {ARTWORK_PRESETS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  setPresetId(p.id);
+                  setTitle(p.label);
+                }}
+                title={p.label}
+                className={
+                  "aspect-[3/4] overflow-hidden border transition-all " +
+                  (presetId === p.id
+                    ? "border-ink ring-1 ring-ink"
+                    : "border-hairline opacity-70 hover:opacity-100")
+                }
+              >
+                <img
+                  src={p.image}
+                  alt={p.label}
+                  loading="lazy"
+                  className="h-full w-full object-cover"
+                />
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <form onSubmit={handleLaunch} className="lg:col-span-6 space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2 space-y-1.5">
-              <label className="text-[11px] font-mono uppercase tracking-[0.12em] text-stone">
-                Artwork Title
-              </label>
+              <label className="text-xs text-stone">Title</label>
               <input
                 type="text"
                 required
-                maxLength={32}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-ink focus:outline-none"
+                className="w-full border border-hairline bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-ink focus:outline-none"
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-[11px] font-mono uppercase tracking-[0.12em] text-stone">
-                Ticker
-              </label>
+              <label className="text-xs text-stone">Ticker</label>
               <input
                 type="text"
                 required
                 maxLength={10}
                 value={symbol}
-                onChange={(e) =>
-                  setSymbol(
-                    e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")
-                  )
-                }
-                className="w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2.5 font-mono text-sm text-ink focus:border-ink focus:outline-none"
+                onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+                className="w-full border border-hairline bg-surface px-3.5 py-2.5 text-sm uppercase text-ink focus:border-ink focus:outline-none"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="text-[11px] font-mono uppercase tracking-[0.12em] text-stone">
-                Artist Name
-              </label>
+              <label className="text-xs text-stone">Artist</label>
               <input
                 type="text"
+                required
                 value={artist}
                 onChange={(e) => setArtist(e.target.value)}
-                className="w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-ink focus:outline-none"
+                className="w-full border border-hairline bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-ink focus:outline-none"
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-[11px] font-mono uppercase tracking-[0.12em] text-stone">
-                Studio Origin
-              </label>
+              <label className="text-xs text-stone">City</label>
               <input
                 type="text"
+                required
                 value={origin}
                 onChange={(e) => setOrigin(e.target.value)}
-                className="w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-ink focus:outline-none"
+                className="w-full border border-hairline bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-ink focus:outline-none"
               />
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-[11px] font-mono uppercase tracking-[0.12em] text-stone">
-              Select Print Artwork
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {ARTWORK_PRESETS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setPresetId(p.id)}
-                  className={
-                    "rounded-xl border p-1.5 text-left transition-colors " +
-                    (presetId === p.id
-                      ? "border-ink bg-ink text-canvas"
-                      : "border-hairline bg-canvas text-ink hover:border-ink/40")
-                  }
-                >
-                  <img
-                    src={p.image}
-                    alt={p.label}
-                    className="w-full aspect-square object-cover rounded-lg"
-                  />
-                  <p className="text-[10px] font-mono truncate mt-1.5 px-1">
-                    {p.label}
-                  </p>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-mono uppercase tracking-[0.12em] text-stone">
-              Curator Note
-            </label>
+            <label className="text-xs text-stone">Note</label>
             <textarea
-              rows={3}
+              rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-ink focus:outline-none"
+              className="w-full border border-hairline bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-ink focus:outline-none resize-none"
             />
           </div>
 
-          <div className="rounded-xl border border-hairline bg-canvas p-4 space-y-2 text-xs">
-            <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-stone">
-              Enforced On-Chain by Hanga DBC Config
-            </p>
-            <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
-              <div>Supply: 50 Editions</div>
-              <div>Start Price: 0.03 SOL</div>
-              <div>Anti-Sniper: 15% → 3% (15m)</div>
-              <div>Artist Fee: 80% of Fees</div>
-              <div>
-                Graduation: ~{HANGA_DBC_DEPLOYMENT.curveParams.migrationQuoteThresholdSol.toFixed(2)} SOL
-              </div>
-              <div>Migration: Meteora DAMM v2</div>
-            </div>
-          </div>
-
-          {!walletAddress ? (
-            <button
-              type="button"
-              onClick={onOpenWalletModal}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-ink px-5 py-3.5 text-sm font-medium text-canvas hover:bg-ink/90 transition-colors"
-            >
-              <Wallet className="h-4 w-4" />
-              Connect Devnet Wallet to Launch Pool
-            </button>
-          ) : (
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-vermilion px-5 py-3.5 text-sm font-medium text-white hover:bg-vermilion/90 disabled:opacity-50 transition-colors"
-            >
-              {busy ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Sparkles className="h-4 w-4" />
-              )}
-              {busy
-                ? "Deploying DBC Pool on Solana Devnet…"
-                : "Deploy Live DBC Pool on Devnet (~0.02 SOL)"}
-              {!busy && <ArrowRight className="h-4 w-4" />}
-            </button>
-          )}
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full bg-ink py-3.5 text-sm font-medium text-canvas hover:bg-ink/85 disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2"
+          >
+            {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            <span>
+              {walletAddress
+                ? "Deploy Pool on Solana Devnet"
+                : "Connect Devnet Wallet"}
+            </span>
+          </button>
 
           {result && (
             <div
               className={
-                "rounded-xl border px-4 py-3 text-xs space-y-1.5 " +
-                (result.ok
-                  ? "border-emerald-600/30 bg-emerald-600/5 text-emerald-900"
-                  : "border-vermilion/30 bg-vermilion/5 text-vermilion")
+                "text-xs " + (result.ok ? "text-emerald" : "text-vermilion")
               }
             >
-              <div className="flex items-start gap-2">
-                <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
-                <span>{result.message}</span>
-              </div>
+              <p>{result.message}</p>
               {result.signature && (
-                <div className="flex flex-wrap gap-3 pt-1 font-mono">
-                  <a
-                    href={explorerTxUrl(result.signature)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 underline underline-offset-2"
-                  >
-                    Launch Tx <ExternalLink className="h-3 w-3" />
-                  </a>
-                  {result.baseMint && (
-                    <a
-                      href={explorerAddressUrl(result.baseMint)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 underline underline-offset-2"
-                    >
-                      Mint {shortAddress(result.baseMint)}{" "}
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                  )}
-                </div>
+                <a
+                  href={explorerTxUrl(result.signature)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 underline mt-1"
+                >
+                  View on Explorer
+                  <ArrowUpRight className="h-3 w-3" />
+                </a>
               )}
             </div>
           )}
         </form>
-
-        <div className="lg:col-span-5 rounded-2xl border border-hairline bg-surface p-6 space-y-5">
-          <div className="rounded-xl bg-canvas p-6 flex items-center justify-center">
-            <div className="w-full max-w-[230px]">
-              <FramedArtwork
-                src={preset.image}
-                alt={title}
-                finish={defaultFinish}
-              />
-            </div>
-          </div>
-          <div className="flex justify-center gap-2">
-            {(["obsidian", "oak", "walnut"] as FrameFinish[]).map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setDefaultFinish(f)}
-                className={
-                  "rounded-full border px-3 py-1 text-[11px] capitalize " +
-                  (defaultFinish === f
-                    ? "border-ink bg-ink text-canvas"
-                    : "border-hairline bg-canvas text-stone")
-                }
-              >
-                {f}
-              </button>
-            ))}
-          </div>
-          <div className="space-y-1 border-t border-hairline pt-4">
-            <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-stone">
-              {"$" + (symbol || "ART")} · 50 Editions · Solana Devnet
-            </p>
-            <h3 className="font-serif text-2xl text-ink">
-              {title || "Untitled Edition"}
-            </h3>
-            <p className="text-xs text-stone">
-              {artist} · {origin}
-            </p>
-          </div>
-        </div>
       </div>
     </div>
   );

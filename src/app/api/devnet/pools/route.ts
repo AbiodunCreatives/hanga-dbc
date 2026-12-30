@@ -68,28 +68,28 @@ const KNOWN_ART_BY_SYMBOL: Record<
   { image: string; artist: string; origin: string; description: string }
 > = {
   DUSK: {
-    image: "/art/lagos-dusk.jpg",
+    image: "/art/the-orange-door.jpg",
     artist: "Tunde Adebayo",
     origin: "Lagos, Nigeria",
     description:
       "Warm architectural study of Victoria Island silhouettes against a terracotta Harmattan sunset. Printed on 310gsm Hahnemühle cotton rag.",
   },
   INDIGO: {
-    image: "/art/indigo-study.jpg",
+    image: "/art/african-roots.jpg",
     artist: "Amara Okafor",
     origin: "Abeokuta, Nigeria",
     description:
       "Contemporary interpretation of traditional Yorùbá adire indigo resist-dye geometry on heavy archival cotton stock.",
   },
   BRONZE: {
-    image: "/art/bronze-silhouette.jpg",
+    image: "/art/morning-brew.jpg",
     artist: "Chidi Nwosu",
     origin: "Benin City, Nigeria",
     description:
       "Minimalist chiaroscuro bust study inspired by royal Benin guild casting, rendered with deep warm-shadow tonal separation.",
   },
   HORIZON: {
-    image: "/art/harmattan-horizon.jpg",
+    image: "/art/palm-climbers-at-dawn.jpg",
     artist: "Zainab Bello",
     origin: "Abuja, Nigeria",
     description:
@@ -137,7 +137,7 @@ export async function GET(req: NextRequest) {
         const symbol = parsedMeta?.symbol || "ART";
         const uri = parsedMeta?.uri || "";
 
-        let image = KNOWN_ART_BY_SYMBOL[symbol]?.image || "/art/lagos-dusk.jpg";
+        let image = KNOWN_ART_BY_SYMBOL[symbol]?.image || "/art/the-orange-door.jpg";
         let artist = KNOWN_ART_BY_SYMBOL[symbol]?.artist || "Hanga Creator";
         let origin = KNOWN_ART_BY_SYMBOL[symbol]?.origin || "Lagos, Nigeria";
         let description =

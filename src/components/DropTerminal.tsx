@@ -4,13 +4,10 @@ import React, { useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
-  CheckCircle2,
-  ExternalLink,
+  ChevronDown,
   Flame,
   Loader2,
   RefreshCw,
-  ShieldCheck,
-  Wallet,
 } from "lucide-react";
 import {
   ArtDrop,
@@ -21,7 +18,6 @@ import {
   getCurrentPrice,
   getGraduationProgress,
   getRemainingPhysicalFrames,
-  getTotalMinted,
 } from "@/lib/dbc";
 import {
   HANGA_DBC_CONFIG_KEY,
@@ -55,7 +51,6 @@ export function DropTerminal({
   walletAddress,
   walletSol,
   userHolding,
-  activities,
   onBack,
   onOpenWalletModal,
   onRefreshDevnet,
@@ -63,11 +58,11 @@ export function DropTerminal({
   onGoToRedeem,
 }: DropTerminalProps) {
   const [side, setSide] = useState<"buy" | "sell">("buy");
-  const [amountStr, setAmountStr] = useState<string>("0.04");
-  const [previewFinish, setPreviewFinish] = useState<FrameFinish>(
-    drop.defaultFinish
-  );
-  const [busy, setBusy] = useState(false);
+  const [solAmount, setSolAmount] = useState<string>("0.04");
+  const [sellQty, setSellQty] = useState<string>("1");
+  const [finish, setFinish] = useState<FrameFinish>(drop.defaultFinish);
+  const [submitting, setSubmitting] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [feedback, setFeedback] = useState<{
     ok: boolean;
     message: string;
@@ -77,82 +72,59 @@ export function DropTerminal({
   const spotPrice = getCurrentPrice(drop);
   const progress = getGraduationProgress(drop);
   const remainingPhysical = getRemainingPhysicalFrames(drop);
-  const totalMinted = getTotalMinted(drop);
-  const parsedAmount = Math.max(0, Number(amountStr) || 0);
 
-  const estOutput = useMemo(() => {
-    if (parsedAmount <= 0 || spotPrice <= 0) return 0;
-    if (side === "buy") {
-      return (parsedAmount * 0.96) / spotPrice;
-    }
-    return parsedAmount * spotPrice * 0.96;
-  }, [parsedAmount, side, spotPrice]);
+  const estimatedOut = useMemo(() => {
+    const val = parseFloat(side === "buy" ? solAmount : sellQty);
+    if (!Number.isFinite(val) || val <= 0 || spotPrice <= 0) return 0;
+    return side === "buy" ? (val * 0.97) / spotPrice : val * spotPrice * 0.97;
+  }, [side, solAmount, sellQty, spotPrice]);
 
-  async function handleSubmit() {
-    if (!drop.isLiveDevnet || !drop.poolAddress) {
-      setFeedback({
-        ok: false,
-        message:
-          "This catalog piece is not deployed on Devnet yet. Launch it in the Launch Drop tab.",
-      });
-      return;
-    }
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
     if (!walletAddress) {
       onOpenWalletModal();
       return;
     }
-    if (parsedAmount <= 0) {
-      setFeedback({ ok: false, message: "Enter a positive amount." });
+    if (!drop.poolAddress) return;
+    const amount = parseFloat(side === "buy" ? solAmount : sellQty);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setFeedback({ ok: false, message: "Enter a valid amount." });
       return;
     }
-    setBusy(true);
+    setSubmitting(true);
     setFeedback(null);
-    try {
-      const res = await onLiveSwap({
-        poolAddress: drop.poolAddress,
-        side,
-        amount: parsedAmount,
-        symbol: drop.symbol,
-      });
-      setFeedback(res);
-    } finally {
-      setBusy(false);
-    }
+    const res = await onLiveSwap({
+      poolAddress: drop.poolAddress,
+      side,
+      amount,
+      symbol: drop.symbol,
+    });
+    setSubmitting(false);
+    setFeedback(res);
   }
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-10 animate-gallery">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-hairline pb-4">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-stone hover:text-ink transition-colors"
+          className="inline-flex items-center gap-2 text-sm text-stone hover:text-ink transition-colors"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Back to Gallery
+          <ArrowLeft className="h-4 w-4" />
+          <span>Gallery</span>
         </button>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {drop.isLiveDevnet ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600/10 px-3 py-1 text-[11px] font-mono uppercase tracking-[0.12em] text-emerald-700">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
-              Live on Solana Devnet
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface px-3 py-1 text-[11px] font-mono uppercase tracking-[0.12em] text-stone">
-              Preview Catalog · Not Deployed
-            </span>
-          )}
-
+        <div className="flex items-center gap-5 text-xs text-stone">
           {drop.poolAddress && (
             <a
               href={explorerAddressUrl(drop.poolAddress)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface px-3 py-1 text-[11px] font-mono text-ink hover:border-ink/40 transition-colors"
+              className="inline-flex items-center gap-1 hover:text-vermilion transition-colors"
             >
               Pool {shortAddress(drop.poolAddress)}
-              <ExternalLink className="h-3 w-3 text-stone" />
+              <ArrowUpRight className="h-3 w-3" />
             </a>
           )}
           {drop.baseMint && (
@@ -160,379 +132,331 @@ export function DropTerminal({
               href={explorerAddressUrl(drop.baseMint)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface px-3 py-1 text-[11px] font-mono text-ink hover:border-ink/40 transition-colors"
+              className="hidden sm:inline-flex items-center gap-1 hover:text-vermilion transition-colors"
             >
               Mint {shortAddress(drop.baseMint)}
-              <ExternalLink className="h-3 w-3 text-stone" />
+              <ArrowUpRight className="h-3 w-3" />
             </a>
           )}
           <button
             type="button"
             onClick={onRefreshDevnet}
-            title="Refresh live devnet pool state"
-            className="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface px-2.5 py-1 text-[11px] font-mono text-stone hover:text-ink transition-colors"
+            className="inline-flex items-center gap-1 hover:text-ink transition-colors"
           >
             <RefreshCw className="h-3 w-3" />
-            Sync
+            <span>Sync</span>
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <div className="lg:col-span-7 space-y-6">
-          <div className="rounded-2xl border border-hairline bg-surface p-6 sm:p-8 space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div>
-                <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-stone">
-                  {"$" + drop.symbol} · {drop.artist} · {drop.origin}
-                </p>
-                <h1 className="font-serif text-3xl sm:text-4xl tracking-tight text-ink mt-1">
-                  {drop.title}
-                </h1>
-              </div>
-              <div className="text-left sm:text-right">
-                <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-stone">
-                  Live DBC Spot Price
-                </p>
-                <p className="font-mono text-2xl font-semibold tabular-nums text-ink">
-                  {spotPrice.toFixed(4)} SOL
-                </p>
-                <p className="text-xs font-mono text-stone tabular-nums">
-                  ≈ {formatUsd(spotPrice)}
-                </p>
-              </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+        <div className="lg:col-span-7 space-y-5">
+          <div className="bg-plinth px-6 py-10 sm:px-14 sm:py-14 flex items-center justify-center">
+            <div className="w-[230px] sm:w-[300px]">
+              <FramedArtwork
+                src={drop.image}
+                alt={drop.title}
+                finish={finish}
+                size="lg"
+                priority
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h1 className="font-serif text-3xl sm:text-4xl text-ink leading-tight">
+                {drop.title}
+              </h1>
+              <p className="text-sm text-stone mt-0.5">
+                {drop.artist} · {drop.origin}
+              </p>
             </div>
 
-            <div className="rounded-xl bg-canvas p-6 flex flex-col items-center gap-4">
-              <div className="w-full max-w-[260px]">
-                <FramedArtwork
-                  src={drop.image}
-                  alt={drop.title}
-                  finish={previewFinish}
-                />
-              </div>
-              <div className="flex items-center gap-2">
-                {(Object.keys(FRAME_FINISHES) as FrameFinish[]).map((f) => (
+            <div className="flex items-center gap-2" aria-label="Frame finish">
+              {(Object.keys(FRAME_FINISHES) as FrameFinish[]).map((f) => {
+                const info = FRAME_FINISHES[f];
+                const active = finish === f;
+                return (
                   <button
                     key={f}
                     type="button"
-                    onClick={() => setPreviewFinish(f)}
+                    onClick={() => setFinish(f)}
                     className={
-                      "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium border transition-colors " +
-                      (previewFinish === f
-                        ? "border-ink bg-ink text-canvas"
-                        : "border-hairline bg-surface text-stone hover:text-ink")
+                      "inline-flex items-center gap-1.5 px-2.5 py-1 text-xs border transition-colors " +
+                      (active
+                        ? "border-ink text-ink bg-surface"
+                        : "border-transparent text-stone hover:text-ink")
                     }
                   >
                     <span
                       className="h-2.5 w-2.5 rounded-full border border-black/15"
-                      style={{ backgroundColor: FRAME_FINISHES[f].swatch }}
+                      style={{ backgroundColor: info.swatch }}
                     />
-                    {FRAME_FINISHES[f].shortLabel}
+                    <span>{info.shortLabel}</span>
                   </button>
-                ))}
-              </div>
-            </div>
-
-            <p className="text-sm text-stone leading-relaxed">
-              {drop.description}
-            </p>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-hairline">
-              <div>
-                <p className="text-[10px] font-mono uppercase tracking-[0.12em] text-stone">
-                  Quote Reserve
-                </p>
-                <p className="font-mono text-sm font-semibold tabular-nums text-ink mt-0.5">
-                  {drop.reserveSol.toFixed(4)} SOL
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] font-mono uppercase tracking-[0.12em] text-stone">
-                  DAMM v2 Progress
-                </p>
-                <p className="font-mono text-sm font-semibold tabular-nums text-ink mt-0.5">
-                  {progress.toFixed(2)}%
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] font-mono uppercase tracking-[0.12em] text-stone">
-                  Burned / Cap
-                </p>
-                <p className="font-mono text-sm font-semibold tabular-nums text-ink mt-0.5">
-                  {drop.redeemedCount} / {drop.editionCap}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] font-mono uppercase tracking-[0.12em] text-stone">
-                  Artist Fees (80%)
-                </p>
-                <p className="font-mono text-sm font-semibold tabular-nums text-ink mt-0.5">
-                  {drop.creatorFeesEarnedSol.toFixed(4)} SOL
-                </p>
-              </div>
+                );
+              })}
             </div>
           </div>
-
-          <div className="rounded-2xl border border-hairline bg-surface p-6 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-stone">
-                  Meteora Dynamic Bonding Curve
-                </p>
-                <h2 className="font-serif text-xl text-ink">
-                  Price Discovery → DAMM v2 Graduation ({drop.graduationTargetSol.toFixed(2)} SOL)
-                </h2>
-              </div>
-              <a
-                href={explorerAddressUrl(HANGA_DBC_CONFIG_KEY)}
-                target="_blank"
-                rel="noreferrer"
-                className="text-[11px] font-mono text-vermilion hover:underline inline-flex items-center gap-0.5"
-              >
-                Config
-                <ArrowUpRight className="h-3 w-3" />
-              </a>
-            </div>
-            <BondingCurveChart
-              basePriceSol={drop.basePriceSol}
-              peakMultiplier={drop.peakMultiplier}
-              editionCap={drop.editionCap}
-              currentSupply={Math.min(drop.editionCap, Math.max(0, totalMinted))}
-            />
-          </div>
-
-          {drop.isLiveDevnet && drop.recentTxs && drop.recentTxs.length > 0 && (
-            <div className="rounded-2xl border border-hairline bg-surface p-6 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-mono uppercase tracking-[0.14em] text-stone">
-                  Recent On-Chain Devnet Transactions
-                </h3>
-                <span className="text-[11px] font-mono text-stone">
-                  {drop.recentTxs.length} verified
-                </span>
-              </div>
-              <div className="divide-y divide-hairline">
-                {drop.recentTxs.map((tx) => (
-                  <a
-                    key={tx.signature}
-                    href={explorerTxUrl(tx.signature)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center justify-between py-2.5 text-xs hover:text-vermilion transition-colors"
-                  >
-                    <span className="font-mono text-ink">
-                      {shortAddress(tx.signature)}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-stone">
-                      {tx.err ? "Failed" : "Confirmed"}
-                      <ExternalLink className="h-3 w-3" />
-                    </span>
-                  </a>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
 
-        <div className="lg:col-span-5 space-y-5 lg:sticky lg:top-24">
-          <div className="rounded-2xl border border-hairline bg-surface p-6 space-y-5">
-            <div className="flex items-center justify-between">
-              <div className="inline-flex rounded-full border border-hairline bg-canvas p-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSide("buy");
-                    setAmountStr("0.04");
-                    setFeedback(null);
-                  }}
-                  className={
-                    "rounded-full px-4 py-1.5 text-xs font-medium transition-colors " +
-                    (side === "buy"
-                      ? "bg-ink text-canvas"
-                      : "text-stone hover:text-ink")
-                  }
-                >
-                  Buy {"$" + drop.symbol}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSide("sell");
-                    setAmountStr(
-                      userHolding > 0 ? Math.min(1, userHolding).toFixed(2) : "0.5"
-                    );
-                    setFeedback(null);
-                  }}
-                  className={
-                    "rounded-full px-4 py-1.5 text-xs font-medium transition-colors " +
-                    (side === "sell"
-                      ? "bg-ink text-canvas"
-                      : "text-stone hover:text-ink")
-                  }
-                >
-                  Sell {"$" + drop.symbol}
-                </button>
+        <div className="lg:col-span-5 lg:sticky lg:top-8 space-y-6">
+          <div className="border-t border-ink pt-5 space-y-5">
+            <div className="flex items-baseline justify-between">
+              <div>
+                <p className="text-xs text-stone">{"$" + drop.symbol}</p>
+                <p className="text-2xl font-medium tabular-nums text-ink mt-0.5">
+                  {spotPrice.toFixed(4)} SOL
+                </p>
               </div>
-
-              <span className="text-[11px] font-mono text-stone">
-                Devnet DBC
-              </span>
+              <div className="text-right">
+                <p className="text-xs text-stone">{formatUsd(spotPrice)}</p>
+                <p className="text-xs text-stone tabular-nums mt-0.5">
+                  {remainingPhysical}/{drop.editionCap} left
+                </p>
+              </div>
             </div>
 
-            <div className="rounded-xl bg-canvas px-4 py-3 flex items-center justify-between text-xs">
-              <span className="text-stone">
-                {side === "buy" ? "Your Devnet SOL" : "Your $" + drop.symbol}
-              </span>
-              <span className="font-mono font-medium tabular-nums text-ink">
-                {walletAddress
-                  ? side === "buy"
-                    ? walletSol.toFixed(4) + " SOL"
-                    : userHolding.toFixed(4) + " " + drop.symbol
-                  : "Wallet not connected"}
-              </span>
+            <div className="grid grid-cols-2 border border-hairline bg-surface p-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setSide("buy");
+                  setFeedback(null);
+                }}
+                className={
+                  "py-2 text-xs font-medium transition-colors " +
+                  (side === "buy"
+                    ? "bg-ink text-canvas"
+                    : "text-stone hover:text-ink")
+                }
+              >
+                Buy
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSide("sell");
+                  setFeedback(null);
+                }}
+                className={
+                  "py-2 text-xs font-medium transition-colors " +
+                  (side === "sell"
+                    ? "bg-ink text-canvas"
+                    : "text-stone hover:text-ink")
+                }
+              >
+                Sell
+              </button>
             </div>
 
-            <div className="space-y-2">
-              <label className="block text-[11px] font-mono uppercase tracking-[0.12em] text-stone">
-                {side === "buy"
-                  ? "Pay Amount (Devnet SOL)"
-                  : "Sell Amount ($" + drop.symbol + ")"}
-              </label>
-              <div className="relative">
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs text-stone">
+                  <span>{side === "buy" ? "Amount (SOL)" : "Amount (" + drop.symbol + ")"}</span>
+                  <span className="tabular-nums">
+                    {walletAddress
+                      ? side === "buy"
+                        ? walletSol.toFixed(3) + " SOL"
+                        : userHolding.toFixed(2) + " " + drop.symbol
+                      : "Wallet disconnected"}
+                  </span>
+                </div>
                 <input
                   type="number"
+                  step="any"
                   min="0"
-                  step={side === "buy" ? "0.01" : "0.1"}
-                  value={amountStr}
-                  onChange={(e) => setAmountStr(e.target.value)}
-                  className="w-full rounded-xl border border-hairline bg-canvas px-4 py-3 pr-16 font-mono text-lg tabular-nums text-ink focus:border-ink focus:outline-none"
+                  value={side === "buy" ? solAmount : sellQty}
+                  onChange={(e) =>
+                    side === "buy"
+                      ? setSolAmount(e.target.value)
+                      : setSellQty(e.target.value)
+                  }
+                  className="w-full border border-hairline bg-surface px-3.5 py-3 text-lg tabular-nums text-ink focus:border-ink focus:outline-none"
                 />
-                <span className="absolute right-4 top-1/2 -translate-y-1/2 font-mono text-xs font-medium text-stone">
-                  {side === "buy" ? "SOL" : drop.symbol}
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(side === "buy"
+                    ? ["0.02", "0.04", "0.08", "0.15"]
+                    : ["0.5", "1", "2", "5"]
+                  ).map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() =>
+                        side === "buy" ? setSolAmount(preset) : setSellQty(preset)
+                      }
+                      className="border border-hairline py-1.5 text-xs tabular-nums text-stone hover:border-ink hover:text-ink transition-colors"
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between text-xs text-stone border-t border-hairline pt-3">
+                <span>Est. receive</span>
+                <span className="tabular-nums text-ink font-medium">
+                  {side === "buy"
+                    ? "~" + estimatedOut.toFixed(3) + " " + drop.symbol
+                    : "~" + estimatedOut.toFixed(4) + " SOL"}
                 </span>
               </div>
 
-              <div className="flex items-center gap-2">
-                {(side === "buy"
-                  ? ["0.02", "0.04", "0.08", "0.15"]
-                  : ["0.25", "0.5", "1.0"]
-                ).map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setAmountStr(preset)}
-                    className="flex-1 rounded-lg border border-hairline bg-canvas py-1.5 text-[11px] font-mono text-stone hover:border-ink hover:text-ink transition-colors"
-                  >
-                    {preset} {side === "buy" ? "SOL" : drop.symbol}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-hairline bg-canvas/50 p-4 space-y-2 text-xs">
-              <div className="flex justify-between">
-                <span className="text-stone">Estimated Receive</span>
-                <span className="font-mono font-semibold tabular-nums text-ink">
-                  ~{estOutput.toFixed(4)} {side === "buy" ? drop.symbol : "SOL"}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-stone">Artist Fee Split</span>
-                <span className="font-mono text-ink">80% Creator / 20% Hanga</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-stone">Anti-Sniper Fee Decay</span>
-                <span className="font-mono text-ink">15% → 3% (15 min)</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-stone">Slippage Protection</span>
-                <span className="font-mono text-ink">3.0% (DBC SDK Quote)</span>
-              </div>
-            </div>
-
-            {!walletAddress ? (
               <button
-                type="button"
-                onClick={onOpenWalletModal}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-ink px-5 py-3.5 text-sm font-medium text-canvas hover:bg-ink/90 transition-colors"
+                type="submit"
+                disabled={submitting}
+                className="w-full bg-ink py-3.5 text-sm font-medium text-canvas hover:bg-ink/85 disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2"
               >
-                <Wallet className="h-4 w-4" />
-                Connect Devnet Wallet to Trade
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={busy || !drop.isLiveDevnet}
-                onClick={handleSubmit}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-vermilion px-5 py-3.5 text-sm font-medium text-white hover:bg-vermilion/90 disabled:opacity-50 transition-colors"
-              >
-                {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-                {busy
-                  ? "Signing & Confirming on Devnet…"
+                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                {!walletAddress
+                  ? "Connect Devnet Wallet"
                   : side === "buy"
-                    ? "Buy $" + drop.symbol + " on Devnet"
-                    : "Sell $" + drop.symbol + " on Devnet"}
+                  ? "Buy $" + drop.symbol
+                  : "Sell $" + drop.symbol}
               </button>
-            )}
+            </form>
 
             {feedback && (
               <div
                 className={
-                  "rounded-xl border px-4 py-3 text-xs space-y-1.5 " +
-                  (feedback.ok
-                    ? "border-emerald-600/30 bg-emerald-600/5 text-emerald-800"
-                    : "border-vermilion/30 bg-vermilion/5 text-vermilion")
+                  "text-xs leading-relaxed " +
+                  (feedback.ok ? "text-emerald" : "text-vermilion")
                 }
               >
-                <div className="flex items-start gap-2">
-                  <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
-                  <span>{feedback.message}</span>
-                </div>
+                <p>{feedback.message}</p>
                 {feedback.signature && (
                   <a
                     href={explorerTxUrl(feedback.signature)}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-mono underline underline-offset-2"
+                    className="inline-flex items-center gap-1 underline mt-1"
                   >
-                    View on Solana Explorer (Devnet)
-                    <ExternalLink className="h-3 w-3" />
+                    View transaction
+                    <ArrowUpRight className="h-3 w-3" />
                   </a>
                 )}
               </div>
             )}
 
-            <div className="flex items-center gap-2 text-[11px] text-stone pt-1">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
-              <span>
-                Real Meteora DBC swap on Solana Devnet. Zero mainnet funds used.
-              </span>
+            <div className="border-t border-hairline pt-4 flex items-center justify-between text-xs">
+              <span className="text-stone">Burn 1 token → framed print</span>
+              <button
+                type="button"
+                onClick={() => onGoToRedeem(drop.id)}
+                className="inline-flex items-center gap-1 text-vermilion hover:underline font-medium"
+              >
+                <Flame className="h-3.5 w-3.5" />
+                <span>Redeem</span>
+              </button>
             </div>
-          </div>
-
-          <div className="rounded-2xl border border-hairline bg-surface p-5 flex items-center justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-vermilion">
-                Burn 1 {"$" + drop.symbol} → Framed Print
-              </p>
-              <p className="text-xs text-stone">
-                {remainingPhysical} physical editions remaining · 3-day Hanga fulfillment.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onGoToRedeem(drop.id)}
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full border border-ink px-4 py-2 text-xs font-medium text-ink hover:bg-ink hover:text-canvas transition-colors"
-            >
-              <Flame className="h-3.5 w-3.5" />
-              Redeem
-            </button>
           </div>
         </div>
       </div>
 
-      {activities.length < 0 && null}
+      <div className="border-t border-hairline pt-4">
+        <button
+          type="button"
+          onClick={() => setDetailsOpen((o) => !o)}
+          className="w-full flex items-center justify-between py-2 text-left group"
+          aria-expanded={detailsOpen}
+        >
+          <span className="text-sm font-medium text-ink">
+            Curve &amp; on-chain details
+          </span>
+          <span className="inline-flex items-center gap-2 text-xs text-stone group-hover:text-ink transition-colors">
+            <span className="tabular-nums">{progress.toFixed(1)}% to DAMM v2</span>
+            <ChevronDown
+              className={
+                "h-4 w-4 transition-transform duration-200 " +
+                (detailsOpen ? "rotate-180" : "")
+              }
+            />
+          </span>
+        </button>
+
+        {detailsOpen && (
+          <div className="pt-6 pb-2 space-y-8 animate-gallery">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 border-b border-hairline pb-6">
+              <div>
+                <p className="text-xs text-stone">Reserve</p>
+                <p className="text-base tabular-nums text-ink mt-1">
+                  {drop.reserveSol.toFixed(4)} / {drop.graduationTargetSol} SOL
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-stone">Burned</p>
+                <p className="text-base tabular-nums text-ink mt-1">
+                  {drop.redeemedCount} / {drop.editionCap}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-stone">Artist fees (80%)</p>
+                <p className="text-base tabular-nums text-ink mt-1">
+                  {drop.creatorFeesEarnedSol.toFixed(4)} SOL
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-stone">Anti-sniper fee</p>
+                <p className="text-base tabular-nums text-ink mt-1">
+                  15% → 3% (15m)
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+              <div className="lg:col-span-7 space-y-3">
+                <div className="flex items-center justify-between text-xs text-stone">
+                  <span>Meteora Dynamic Bonding Curve</span>
+                  <a
+                    href={explorerAddressUrl(HANGA_DBC_CONFIG_KEY)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-0.5 text-vermilion hover:underline"
+                  >
+                    Config
+                    <ArrowUpRight className="h-3 w-3" />
+                  </a>
+                </div>
+                <BondingCurveChart
+                  basePriceSol={drop.basePriceSol}
+                  peakMultiplier={drop.peakMultiplier}
+                  editionCap={drop.editionCap}
+                  currentSupply={Math.min(drop.editionCap, drop.circulatingSupply + drop.redeemedCount)}
+                  compact
+                />
+              </div>
+
+              <div className="lg:col-span-5 space-y-3">
+                <p className="text-xs text-stone">Recent devnet transactions</p>
+                {drop.recentTxs && drop.recentTxs.length > 0 ? (
+                  <div className="divide-y divide-hairline border-y border-hairline">
+                    {drop.recentTxs.slice(0, 5).map((tx) => (
+                      <a
+                        key={tx.signature}
+                        href={explorerTxUrl(tx.signature)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center justify-between py-2.5 text-xs hover:text-vermilion transition-colors"
+                      >
+                        <span className="tabular-nums text-ink">
+                          {shortAddress(tx.signature)}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-stone">
+                          Confirmed
+                          <ArrowUpRight className="h-3 w-3" />
+                        </span>
+                      </a>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-stone">No recent transactions yet.</p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
