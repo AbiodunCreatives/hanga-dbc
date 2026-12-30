@@ -1,0 +1,29 @@
+{
+  "name": "Lagos Dusk",
+  "symbol": "DUSK",
+  "description": "Capped 50-edition phygital African art & fine-art framed print drop launched on Meteora's Dynamic Bonding Curve via Hanga DBC. Burn 1 DUSK anytime to redeem a museum-grade framed print shipped by Hanga in 3 business days.",
+  "image": "https://hanga-dbc.vercel.app/art/lagos-dusk.jpg",
+  "external_url": "https://hanga-dbc.vercel.app",
+  "attributes": [
+    {
+      "trait_type": "Artist",
+      "value": "Tunde Adebayo"
+    },
+    {
+      "trait_type": "Origin",
+      "value": "Lagos, Nigeria"
+    },
+    {
+      "trait_type": "Edition Cap",
+      "value": "50"
+    },
+    {
+      "trait_type": "Fulfillment",
+      "value": "Hanga Frames (3 Business Days)"
+    },
+    {
+      "trait_type": "Curve",
+      "value": "Meteora Dynamic Bonding Curve -> DAMM v2"
+    }
+  ]
+}

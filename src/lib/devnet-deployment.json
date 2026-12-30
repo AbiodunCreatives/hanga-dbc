@@ -1,0 +1,35 @@
+{
+  "cluster": "devnet",
+  "rpcUrl": "https://api.devnet.solana.com",
+  "programId": "dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN",
+  "deployer": "C8Vx9BvUs2Lu4AaV2NaTaUQoUeDJvqetq4ahPSw13wkf",
+  "configKey": "5EjdnaAcKuDWeA2nvx1LSV4SKorvPpTaMJ2zwiuoB3TY",
+  "configTx": "4PN46bgRvVwX2ZjpyeTB3AriihNd6BsoqJwCvqhReCxi2eSFpr8dk8uzzvArTRzNDARkGbtmjWS1x3ZUWoRPr4MD",
+  "featuredDrop": {
+    "id": "lagos-dusk",
+    "name": "Lagos Dusk",
+    "symbol": "DUSK",
+    "uri": "https://hanga-dbc.vercel.app/metadata/dusk.json",
+    "baseMint": "HiP4NfAM7aH5tcWuf7DgPKZjbH6U8jBanNdXMEoofHxi",
+    "poolAddress": "DR6coResnKza6Jvm7HSuRnRhgUkTpFs3gUouPk71uGmm",
+    "poolTx": "4EYUJzrQ4ErKaqetKexpTrhyULTUvrdR3y94ftCvmxyW1VJGMK59bgBqZ68tVhdYbxBsrvkYE55gXUQERE5omnFG",
+    "buyTx": "FveAqCwin6Y9c5WLaG5KHQiqHRszcSuNFz4fxVrc4c49QMtbKR6Lx7jpsrBxrskWK94a9jPPbp2SzR6Gs6FcYYg",
+    "buyAmountSol": 0.045,
+    "boughtTokensUi": 1.24795,
+    "burnTx": "5EHvq5dtCDwrVQKm6fygE1RGF7FC85E4z4QmthMXTULa6XzkUYLStEBKgUBADgWo69EEPHHe92zrQPVSVm6zyiye",
+    "burnedTokensUi": 1
+  },
+  "curveParams": {
+    "totalTokenSupply": 50,
+    "decimals": 6,
+    "initialMarketCapSol": 1.5,
+    "migrationMarketCapSol": 10,
+    "migrationQuoteThresholdSol": 2.791745113,
+    "startingFeeBps": 1500,
+    "endingFeeBps": 300,
+    "feeDecayDurationSec": 900,
+    "creatorTradingFeePct": 80,
+    "migrationOption": "MET_DAMM_V2"
+  },
+  "deployedAt": "2026-12-30T06:11:27.619Z"
+}

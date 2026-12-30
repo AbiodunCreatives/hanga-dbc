@@ -25,6 +25,14 @@ export interface ArtDrop {
   antiSniperWindowMin: 5 | 15 | 30;
   graduated: boolean;
   defaultFinish: FrameFinish;
+  // Live Solana Devnet DBC fields (present on real on-chain pools)
+  isLiveDevnet?: boolean;
+  poolAddress?: string;
+  baseMint?: string;
+  creatorAddress?: string;
+  liveSpotPriceSol?: number;
+  liveProgressPct?: number;
+  recentTxs?: { signature: string; blockTime: number | null; err: boolean }[];
 }
 
 export interface TradeRecord {
@@ -180,6 +188,9 @@ export function priceAtSupply(
 }
 
 export function getCurrentPrice(drop: ArtDrop): number {
+  if (drop.isLiveDevnet && typeof drop.liveSpotPriceSol === "number") {
+    return drop.liveSpotPriceSol;
+  }
   return priceAtSupply(
     drop.basePriceSol,
     drop.peakMultiplier,
@@ -189,6 +200,9 @@ export function getCurrentPrice(drop: ArtDrop): number {
 }
 
 export function getGraduationProgress(drop: ArtDrop): number {
+  if (drop.isLiveDevnet && typeof drop.liveProgressPct === "number") {
+    return Math.min(100, Math.max(0, drop.liveProgressPct));
+  }
   if (drop.graduated) return 100;
   return Math.min(
     100,

@@ -1,5 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Instrument_Serif, Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import {
+  Instrument_Serif,
+  Plus_Jakarta_Sans,
+  JetBrains_Mono,
+} from "next/font/google";
 import "./globals.css";
 
 const instrumentSerif = Instrument_Serif({
@@ -25,9 +29,13 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Hanga DBC — Phygital African Art Launchpad on Meteora",
+  title: "Hanga DBC — Phygital African Art Launchpad on Solana Devnet",
   description:
-    "Limited-edition African art and fine-art wall prints priced on Meteora's Dynamic Bonding Curve, redeemable for 3-business-day physical framing via Hanga.",
+    "Live on Solana Devnet: Limited-edition African art & framed prints launched on Meteora's Dynamic Bonding Curve, migrating to DAMM v2, with 1-token burn-to-redeem via Hanga.",
+  icons: {
+    icon: "/brand/logo-dark.jpg",
+    apple: "/brand/logo-dark.jpg",
+  },
 };
 
 export const viewport: Viewport = {
