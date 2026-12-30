@@ -9,7 +9,7 @@ export interface SolanaWalletProvider {
   isSolflare?: boolean;
   isBackpack?: boolean;
   publicKey?: { toBase58(): string } | null;
-  connect: () => Promise<{ publicKey?: { toBase58(): string } } | void>;
+  connect: () => Promise<unknown>;
   disconnect?: () => Promise<void>;
   signTransaction?: (tx: Transaction) => Promise<Transaction>;
   signAndSendTransaction?: (
@@ -37,6 +37,7 @@ export function getWalletProvider(
   }
   if (id === "solflare") {
     if (window.solflare?.isSolflare) return window.solflare;
+    if (window.solana?.isSolflare) return window.solana;
     return null;
   }
   if (id === "backpack") {

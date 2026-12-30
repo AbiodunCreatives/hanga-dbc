@@ -150,10 +150,18 @@ export function HangaDbcApp() {
     try {
       const provider = getWalletProvider(id);
       if (!provider) throw new Error(id + " wallet not detected.");
-      const res = await provider.connect();
-      const pubkey =
-        (res && "publicKey" in res && res.publicKey?.toBase58()) ||
-        provider.publicKey?.toBase58();
+      // Solflare's in-app browser resolves connect() with a boolean, Phantom with
+      // an object, so read the key from either shape and wait briefly for it.
+      const res: unknown = await provider.connect();
+      const fromRes =
+        res && typeof res === "object" && "publicKey" in res
+          ? (res as { publicKey?: { toBase58(): string } | null }).publicKey
+          : null;
+      let pubkey = fromRes?.toBase58?.() || provider.publicKey?.toBase58?.();
+      for (let i = 0; !pubkey && i < 20; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        pubkey = provider.publicKey?.toBase58?.();
+      }
       if (!pubkey) throw new Error("No public key returned.");
       setWalletProvider(provider);
       setWalletAddress(pubkey);
