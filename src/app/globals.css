@@ -2,6 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --font-instrument-serif: "Instrument Serif", Georgia, serif;
+  --font-plus-jakarta-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;
