@@ -276,7 +276,6 @@ export function BondingCurveChart({
             <strong className="text-ink font-medium">
               {hoveredPoint.price.toFixed(3)} SOL
             </strong>{" "}
-            {"($" + (hoveredPoint.price * SOL_USD).toFixed(0) + ")"}
           </span>
         ) : (
           <span>

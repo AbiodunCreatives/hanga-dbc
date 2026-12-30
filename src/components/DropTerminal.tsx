@@ -231,9 +231,6 @@ export function DropTerminal({
                         <span className="text-2xl font-bold text-ink tabular-nums">
                           {spotPrice.toFixed(4)} SOL
                         </span>
-                        <span className="text-xs text-stone tabular-nums">
-                          ~${(spotPrice * SOL_USD).toFixed(2)}
-                        </span>
                       </div>
                     </div>
                     <div className="text-right">

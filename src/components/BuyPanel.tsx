@@ -446,14 +446,7 @@ export function BuyPanel({
             </span>
           </div>
 
-          {side === "buy" && amount > 0 && (
-            <div className="flex items-center justify-between text-[11px] text-stone">
-              <span>Est. value</span>
-              <span className="tabular-nums">
-                ~${(amount * SOL_USD).toFixed(2)} USD
-              </span>
-            </div>
-          )}
+
         </div>
 
         {/* Inline Wrong Network / Insufficient Devnet SOL Helper */}
