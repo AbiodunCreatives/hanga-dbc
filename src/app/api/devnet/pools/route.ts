@@ -69,28 +69,28 @@ const KNOWN_ART_BY_SYMBOL: Record<
 > = {
   DUSK: {
     image: "/art/the-orange-door.jpg",
-    artist: "Tunde Adebayo",
+    artist: "Hanga Studio",
     origin: "Lagos, Nigeria",
     description:
       "Warm architectural study of Victoria Island silhouettes against a terracotta Harmattan sunset. Printed on 310gsm Hahnemühle cotton rag.",
   },
   INDIGO: {
     image: "/art/african-roots.jpg",
-    artist: "Amara Okafor",
+    artist: "Hanga Studio",
     origin: "Abeokuta, Nigeria",
     description:
       "Contemporary interpretation of traditional Yorùbá adire indigo resist-dye geometry on heavy archival cotton stock.",
   },
   BRONZE: {
     image: "/art/morning-brew.jpg",
-    artist: "Chidi Nwosu",
+    artist: "Hanga Studio",
     origin: "Benin City, Nigeria",
     description:
       "Minimalist chiaroscuro bust study inspired by royal Benin guild casting, rendered with deep warm-shadow tonal separation.",
   },
   HORIZON: {
     image: "/art/palm-climbers-at-dawn.jpg",
-    artist: "Zainab Bello",
+    artist: "Hanga Studio",
     origin: "Abuja, Nigeria",
     description:
       "Atmospheric ochre and dusty-rose horizon field study capturing early-morning Harmattan haze over the Nigerian savanna.",
@@ -138,7 +138,7 @@ export async function GET(req: NextRequest) {
         const uri = parsedMeta?.uri || "";
 
         let image = KNOWN_ART_BY_SYMBOL[symbol]?.image || "/art/the-orange-door.jpg";
-        let artist = KNOWN_ART_BY_SYMBOL[symbol]?.artist || "Hanga Creator";
+        let artist = KNOWN_ART_BY_SYMBOL[symbol]?.artist || "Hanga Studio";
         let origin = KNOWN_ART_BY_SYMBOL[symbol]?.origin || "Lagos, Nigeria";
         let description =
           KNOWN_ART_BY_SYMBOL[symbol]?.description ||
@@ -149,7 +149,8 @@ export async function GET(req: NextRequest) {
           try {
             const u = new URL(uri);
             image = u.searchParams.get("image") || image;
-            artist = u.searchParams.get("artist") || artist;
+            const rawArtist = u.searchParams.get("artist") || artist;
+            artist = /^(Tunde Adebayo|Adaeze Nwosu|Chidi Okafor|Sadiq Bello|Kemi Adeyemi|Nnamdi Eze|Zainab Musa|Amara Okafor|Chidi Nwosu|Zainab Bello|Independent Artist|Hanga Creator)$/i.test(rawArtist.trim()) ? "Hanga Studio" : rawArtist;
             origin = u.searchParams.get("origin") || origin;
             description = u.searchParams.get("description") || description;
           } catch {

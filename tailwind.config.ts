@@ -1,6 +1,7 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
+  darkMode: "class",
   content: [
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
@@ -9,14 +10,17 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        canvas: "#F7F6F3",
-        plinth: "#EFECE6",
-        surface: "#FFFFFF",
-        hairline: "#E4E0D8",
-        ink: "#111110",
-        stone: "#6E6B64",
-        vermilion: "#C84B28",
-        emerald: "#1E6F50",
+        canvas: "#09090B",
+        rail: "#0D0D11",
+        surface: "#131318",
+        surfaceHover: "#191920",
+        plinth: "#101014",
+        hairline: "#23232B",
+        ink: "#F4F4F5",
+        stone: "#8E8E9A",
+        vermilion: "#E05A33",
+        vermilionDeep: "#C84B28",
+        emerald: "#22C55E",
       },
       fontFamily: {
         serif: ["var(--font-instrument-serif)", "Georgia", "serif"],
@@ -35,9 +39,11 @@ const config: Config = {
       },
       boxShadow: {
         "frame-sm":
-          "0 10px 24px -10px rgba(17, 17, 16, 0.16), 0 2px 6px -2px rgba(17, 17, 16, 0.06)",
+          "0 14px 28px -12px rgba(0, 0, 0, 0.72), 0 2px 8px -2px rgba(0, 0, 0, 0.5)",
         "frame-lg":
-          "0 28px 56px -16px rgba(17, 17, 16, 0.22), 0 8px 20px -8px rgba(17, 17, 16, 0.08)",
+          "0 28px 60px -16px rgba(0, 0, 0, 0.85), 0 10px 24px -8px rgba(0, 0, 0, 0.6)",
+        "glow-accent":
+          "0 0 0 1px rgba(224, 90, 51, 0.35), 0 12px 32px -12px rgba(224, 90, 51, 0.32)",
       },
     },
   },

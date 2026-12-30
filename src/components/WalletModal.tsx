@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { ArrowUpRight, X } from "lucide-react";
+import { ArrowUpRight, ExternalLink, Smartphone, Wallet, X } from "lucide-react";
 import { WalletProviderId, detectInstalledWallets } from "@/lib/wallet";
 
 interface WalletModalProps {
@@ -22,65 +22,123 @@ export function WalletModal({
   const [wallets, setWallets] = useState<
     ReturnType<typeof detectInstalledWallets>
   >([]);
+  const [deepLinks, setDeepLinks] = useState<{
+    phantom: string;
+    solflare: string;
+  }>({
+    phantom: "https://phantom.app/",
+    solflare: "https://solflare.com/",
+  });
 
   useEffect(() => {
-    if (open) setWallets(detectInstalledWallets());
+    if (!open) return;
+    setWallets(detectInstalledWallets());
+    if (typeof window !== "undefined") {
+      const currentUrl = window.location.href;
+      const currentOrigin = window.location.origin;
+      setDeepLinks({
+        phantom: `https://phantom.app/ul/browse/${encodeURIComponent(
+          currentUrl
+        )}?ref=${encodeURIComponent(currentOrigin)}`,
+        solflare: `https://solflare.com/ul/v1/browse/${encodeURIComponent(
+          currentUrl
+        )}?ref=${encodeURIComponent(currentOrigin)}`,
+      });
+    }
   }, [open]);
 
   if (!open) return null;
 
+  const detected = wallets.filter((w) => w.installed);
+  const notDetected = wallets.filter((w) => !w.installed);
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 backdrop-blur-[2px] p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
       onClick={onClose}
     >
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Connect Devnet Wallet"
-        className="w-full max-w-sm border border-hairline bg-canvas p-6 shadow-2xl space-y-5 animate-gallery"
+        className="animate-sheet w-full sm:max-w-sm rounded-t-2xl sm:rounded-2xl border border-hairline bg-surface p-5 sm:p-6 space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-vermilion">
-              <span className="h-1.5 w-1.5 rounded-full bg-vermilion" />
-              Solana Devnet
-            </div>
-            <h2 className="font-serif text-2xl text-ink">Connect wallet</h2>
+        <div className="flex items-start justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-ink">Connect wallet</h2>
+            <p className="text-xs text-stone mt-0.5">
+              Solana Devnet · Phantom, Solflare or Backpack
+            </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close wallet modal"
-            className="p-1 text-stone hover:text-ink transition-colors"
+            aria-label="Close"
+            className="rounded-lg p-1.5 text-stone hover:bg-surfaceHover hover:text-ink transition-colors"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="divide-y divide-hairline border-y border-hairline">
-          {wallets.map((w) => (
-            <div
-              key={w.id}
-              className="flex items-center justify-between py-3.5"
-            >
-              <div>
-                <p className="text-sm font-medium text-ink">{w.name}</p>
-                <p className="text-xs text-stone">
-                  {w.installed ? "Detected" : "Not installed"}
-                </p>
-              </div>
-              {w.installed ? (
-                <button
-                  type="button"
-                  disabled={connecting}
-                  onClick={() => onConnect(w.id)}
-                  className="bg-ink px-4 py-1.5 text-xs font-medium text-canvas hover:bg-ink/85 disabled:opacity-50 transition-colors"
-                >
+        {/* Detected injected wallets */}
+        {detected.length > 0 && (
+          <div className="space-y-2">
+            {detected.map((w) => (
+              <button
+                key={w.id}
+                type="button"
+                disabled={connecting}
+                onClick={() => onConnect(w.id)}
+                className="flex w-full items-center justify-between rounded-xl border border-vermilion/40 bg-vermilion/10 px-4 py-3 text-left hover:bg-vermilion/15 disabled:opacity-50 transition-colors"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-vermilion/20 text-vermilion">
+                    <Wallet className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-ink">{w.name}</p>
+                    <p className="text-[11px] text-emerald">Detected</p>
+                  </div>
+                </div>
+                <span className="rounded-lg bg-vermilion px-3 py-1.5 text-xs font-semibold text-white">
                   {connecting ? "Connecting…" : "Connect"}
-                </button>
-              ) : (
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Mobile wallet browser deep links when no wallet is injected */}
+        {detected.length === 0 && (
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-stone uppercase tracking-wider">
+              <Smartphone className="h-3.5 w-3.5 text-vermilion" />
+              Open in wallet app
+            </div>
+            <a
+              href={deepLinks.phantom}
+              className="flex w-full items-center justify-between rounded-xl border border-hairline bg-rail px-4 py-3 text-sm font-medium text-ink hover:border-vermilion/50 hover:bg-surfaceHover transition-colors"
+            >
+              <span>Open in Phantom</span>
+              <ExternalLink className="h-4 w-4 text-vermilion" />
+            </a>
+            <a
+              href={deepLinks.solflare}
+              className="flex w-full items-center justify-between rounded-xl border border-hairline bg-rail px-4 py-3 text-sm font-medium text-ink hover:border-vermilion/50 hover:bg-surfaceHover transition-colors"
+            >
+              <span>Open in Solflare</span>
+              <ExternalLink className="h-4 w-4 text-vermilion" />
+            </a>
+          </div>
+        )}
+
+        {/* Other wallets (install links) */}
+        {notDetected.length > 0 && (
+          <div className="divide-y divide-hairline border-t border-hairline pt-2">
+            {notDetected.map((w) => (
+              <div
+                key={w.id}
+                className="flex items-center justify-between py-2.5"
+              >
+                <span className="text-xs text-stone">{w.name}</span>
                 <a
                   href={w.installUrl}
                   target="_blank"
@@ -90,22 +148,26 @@ export function WalletModal({
                   Install
                   <ArrowUpRight className="h-3 w-3" />
                 </a>
-              )}
-            </div>
-          ))}
-        </div>
+              </div>
+            ))}
+          </div>
+        )}
 
-        {error && <p className="text-xs text-vermilion">{error}</p>}
+        {error && (
+          <p className="rounded-lg border border-vermilion/40 bg-vermilion/10 px-3 py-2 text-xs text-ink">
+            {error}
+          </p>
+        )}
 
-        <div className="flex items-center justify-between text-xs text-stone">
-          <span>Switch wallet to Devnet</span>
+        <div className="flex items-center justify-between border-t border-hairline pt-3 text-xs text-stone">
+          <span>Switch your wallet to Devnet</span>
           <a
             href="https://faucet.solana.com"
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-0.5 text-vermilion hover:underline"
+            className="inline-flex items-center gap-0.5 font-medium text-vermilion hover:underline"
           >
-            Free SOL
+            Free Devnet SOL
             <ArrowUpRight className="h-3 w-3" />
           </a>
         </div>

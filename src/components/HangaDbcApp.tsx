@@ -1,7 +1,20 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, LogOut, X } from "lucide-react";
+import {
+  ArrowUpRight,
+  BookOpen,
+  Flame,
+  Globe,
+  LayoutGrid,
+  List,
+  LogOut,
+  PlusCircle,
+  RefreshCw,
+  Search,
+  Sparkles,
+  Wallet,
+} from "lucide-react";
 import {
   ArtDrop,
   DELIVERY_CITIES,
@@ -10,7 +23,6 @@ import {
   FrameSize,
   INITIAL_DROPS,
   RedemptionPass,
-  TradeRecord,
   getCurrentPrice,
   getGraduationProgress,
   getRemainingPhysicalFrames,
@@ -18,7 +30,6 @@ import {
 import {
   DevnetPoolsResponse,
   HANGA_DBC_CONFIG_KEY,
-  HANGA_DBC_DEPLOYMENT,
   LiveDevnetPool,
   explorerAddressUrl,
   explorerTxUrl,
@@ -36,14 +47,15 @@ import { RedeemStudio } from "./RedeemStudio";
 import { LaunchPrefill, LaunchStudio } from "./LaunchStudio";
 import { WalletModal } from "./WalletModal";
 
-type Tab = "drops" | "redeem" | "launch";
+type NavTab = "board" | "launch" | "redeem" | "docs";
+type SortMode = "live" | "price" | "progress";
 
 function mapLivePoolToDrop(pool: LiveDevnetPool): ArtDrop {
   return {
     id: pool.poolAddress,
     symbol: pool.symbol,
     title: pool.name,
-    artist: pool.artist,
+    artist: pool.artist || "Hanga Studio",
     origin: pool.origin,
     medium: "Archival Pigment Print · 310gsm Rag",
     year: "2026",
@@ -73,19 +85,26 @@ function mapLivePoolToDrop(pool: LiveDevnetPool): ArtDrop {
 }
 
 export function HangaDbcApp() {
-  const [activeTab, setActiveTab] = useState<Tab>("drops");
+  const [activeTab, setActiveTab] = useState<NavTab>("board");
   const [liveDrops, setLiveDrops] = useState<ArtDrop[]>([]);
   const [loadingPools, setLoadingPools] = useState<boolean>(true);
   const [poolsError, setPoolsError] = useState<string | null>(null);
   const [selectedDropId, setSelectedDropId] = useState<string | null>(null);
+  const [openBuyOnSelect, setOpenBuyOnSelect] = useState<boolean>(false);
   const [redeemTargetDropId, setRedeemTargetDropId] = useState<string | null>(
     null
   );
   const [launchPrefill, setLaunchPrefill] = useState<LaunchPrefill | null>(
     null
   );
-  const [guideOpen, setGuideOpen] = useState<boolean>(false);
 
+  // Board controls
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [sortMode, setSortMode] = useState<SortMode>("live");
+  const [liveOnly, setLiveOnly] = useState<boolean>(false);
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+
+  // Wallet state
   const [walletModalOpen, setWalletModalOpen] = useState(false);
   const [walletConnecting, setWalletConnecting] = useState(false);
   const [walletError, setWalletError] = useState<string | null>(null);
@@ -96,8 +115,6 @@ export function HangaDbcApp() {
   const [tokenBalances, setTokenBalances] = useState<Record<string, number>>(
     {}
   );
-
-  const [activities] = useState<TradeRecord[]>([]);
   const [redemptions, setRedemptions] = useState<RedemptionPass[]>([]);
 
   const fetchDevnetState = useCallback(async (addr?: string | null) => {
@@ -131,27 +148,102 @@ export function HangaDbcApp() {
   }, [fetchDevnetState, walletAddress]);
 
   const featuredLiveDrop = liveDrops[0] || null;
-  const extraLiveDrops = liveDrops.slice(1);
-  const curatedDrops = INITIAL_DROPS;
-
-  const allDrops = useMemo(
-    () => [...liveDrops, ...curatedDrops],
-    [liveDrops, curatedDrops]
-  );
+  const allDrops = useMemo(() => {
+    const liveSymbols = new Set(liveDrops.map((d) => d.symbol.toUpperCase()));
+    const remainingCurated = INITIAL_DROPS.filter(
+      (d) => !liveSymbols.has(d.symbol.toUpperCase())
+    );
+    return [...liveDrops, ...remainingCurated];
+  }, [liveDrops]);
 
   const selectedDrop = useMemo(
     () => allDrops.find((d) => d.id === selectedDropId) || null,
     [allDrops, selectedDropId]
   );
 
+  // Real aggregate stats from devnet pools (never invented)
+  const realStats = useMemo(() => {
+    const totalReserve = liveDrops.reduce((s, d) => s + d.reserveSol, 0);
+    const totalArtistFees = liveDrops.reduce(
+      (s, d) => s + d.creatorFeesEarnedSol,
+      0
+    );
+    const totalRedeemed = liveDrops.reduce((s, d) => s + d.redeemedCount, 0);
+    return {
+      liveCount: liveDrops.length,
+      totalReserve,
+      totalArtistFees,
+      totalRedeemed,
+    };
+  }, [liveDrops]);
+
+  // Real top-bar ticker items from live devnet pools/transactions
+  const tickerItems = useMemo(() => {
+    const items: {
+      id: string;
+      label: string;
+      detail: string;
+      href?: string;
+      onClick?: () => void;
+    }[] = [];
+    for (const d of liveDrops) {
+      items.push({
+        id: `pool-${d.id}`,
+        label: `$${d.symbol}`,
+        detail: `${getCurrentPrice(d).toFixed(4)} SOL · ${getRemainingPhysicalFrames(
+          d
+        )}/${d.editionCap} left`,
+        onClick: () => {
+          setSelectedDropId(d.id);
+          setOpenBuyOnSelect(false);
+          setActiveTab("board");
+        },
+      });
+      if (d.recentTxs && d.recentTxs[0]) {
+        items.push({
+          id: `tx-${d.recentTxs[0].signature}`,
+          label: `$${d.symbol} TX`,
+          detail: shortAddress(d.recentTxs[0].signature),
+          href: explorerTxUrl(d.recentTxs[0].signature),
+        });
+      }
+    }
+    return items;
+  }, [liveDrops]);
+
+  // Filtered + sorted board drops
+  const filteredDrops = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    let list = allDrops.filter((d) => {
+      if (liveOnly && !d.isLiveDevnet) return false;
+      if (!q) return true;
+      return (
+        d.title.toLowerCase().includes(q) ||
+        d.symbol.toLowerCase().includes(q) ||
+        d.artist.toLowerCase().includes(q)
+      );
+    });
+    if (sortMode === "price") {
+      list = [...list].sort((a, b) => getCurrentPrice(b) - getCurrentPrice(a));
+    } else if (sortMode === "progress") {
+      list = [...list].sort(
+        (a, b) => getGraduationProgress(b) - getGraduationProgress(a)
+      );
+    } else {
+      list = [...list].sort(
+        (a, b) => Number(Boolean(b.isLiveDevnet)) - Number(Boolean(a.isLiveDevnet))
+      );
+    }
+    return list;
+  }, [allDrops, liveOnly, searchQuery, sortMode]);
+
+  // Solflare-safe wallet connect (handles boolean connect() + delayed publicKey)
   async function handleConnectWallet(id: WalletProviderId) {
     setWalletConnecting(true);
     setWalletError(null);
     try {
       const provider = getWalletProvider(id);
       if (!provider) throw new Error(id + " wallet not detected.");
-      // Solflare's in-app browser resolves connect() with a boolean, Phantom with
-      // an object, so read the key from either shape and wait briefly for it.
       const res: unknown = await provider.connect();
       const fromRes =
         res && typeof res === "object" && "publicKey" in res
@@ -224,13 +316,15 @@ export function HangaDbcApp() {
         signature,
         message:
           params.side === "buy"
-            ? "Bought ~" + Number(data.estimatedOut || 0).toFixed(4) + " " + params.symbol
-            : "Sold " + params.amount + " " + params.symbol + " for ~" + Number(data.estimatedOut || 0).toFixed(4) + " SOL",
+            ? `Bought ≈ ${Number(data.estimatedOut || 0).toFixed(2)} $${params.symbol}`
+            : `Sold ${params.amount} $${params.symbol} for ≈ ${Number(
+                data.estimatedOut || 0
+              ).toFixed(4)} SOL`,
       };
     } catch (err) {
       return {
         ok: false,
-        message: err instanceof Error ? err.message : "Swap failed.",
+        message: err instanceof Error ? err.message : "Transaction cancelled.",
       };
     }
   }
@@ -247,7 +341,7 @@ export function HangaDbcApp() {
       return { ok: false, message: "Connect a Devnet wallet first." };
     }
     if (!params.drop.baseMint) {
-      return { ok: false, message: "Drop has no devnet mint." };
+      return { ok: false, message: "Missing base mint for this drop." };
     }
     try {
       const res = await fetch("/api/devnet/tx", {
@@ -269,6 +363,7 @@ export function HangaDbcApp() {
         data.blockhash,
         data.lastValidBlockHeight
       );
+
       const pass: RedemptionPass = {
         id: "pass-" + Date.now(),
         dropId: params.drop.id,
@@ -276,7 +371,7 @@ export function HangaDbcApp() {
         artist: params.drop.artist,
         symbol: params.drop.symbol,
         image: params.drop.image,
-        editionNumber: Math.round(params.drop.redeemedCount) + 1,
+        editionNumber: params.drop.redeemedCount + 1,
         editionCap: params.drop.editionCap,
         finish: params.finish,
         size: params.size,
@@ -291,12 +386,12 @@ export function HangaDbcApp() {
       return {
         ok: true,
         pass,
-        message: "Burned 1 " + params.drop.symbol + " · Frame Pass #" + pass.editionNumber + " issued.",
+        message: `Burned 1 $${params.drop.symbol} · Framed print queued`,
       };
     } catch (err) {
       return {
         ok: false,
-        message: err instanceof Error ? err.message : "Burn failed.",
+        message: err instanceof Error ? err.message : "Burn cancelled.",
       };
     }
   }
@@ -308,7 +403,12 @@ export function HangaDbcApp() {
     origin: string;
     description: string;
     image: string;
-  }) {
+  }): Promise<{
+    ok: boolean;
+    message: string;
+    signature?: string;
+    baseMint?: string;
+  }> {
     if (!walletAddress || !walletProvider) {
       setWalletModalOpen(true);
       return { ok: false, message: "Connect a Devnet wallet first." };
@@ -332,73 +432,93 @@ export function HangaDbcApp() {
         data.blockhash,
         data.lastValidBlockHeight
       );
-      await new Promise((r) => setTimeout(r, 1500));
       await fetchDevnetState(walletAddress);
       return {
         ok: true,
         signature,
-        baseMint: data.baseMint as string,
-        message: "Launched " + params.name + " ($" + params.symbol + ") on Devnet.",
+        baseMint: data.baseMint,
+        message: `Launched $${params.symbol} on Solana Devnet`,
       };
     } catch (err) {
       return {
         ok: false,
-        message: err instanceof Error ? err.message : "Pool creation failed.",
+        message: err instanceof Error ? err.message : "Launch cancelled.",
       };
     }
   }
 
-  function openCuratedInLaunch(drop: ArtDrop) {
+  function openDrop(dropId: string, openBuy = false) {
+    setSelectedDropId(dropId);
+    setOpenBuyOnSelect(openBuy);
+    setActiveTab("board");
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
+  function handleLaunchFromCurated(drop: ArtDrop) {
     setLaunchPrefill({
       presetId: drop.id,
       title: drop.title,
       symbol: drop.symbol,
-      artist: drop.artist,
-      origin: drop.origin + ", Nigeria",
+      artist: "Hanga Studio",
+      origin: drop.origin,
       description: drop.description,
       finish: drop.defaultFinish,
     });
     setSelectedDropId(null);
     setActiveTab("launch");
-    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  const navItems: { id: Tab; label: string }[] = [
-    { id: "drops", label: "Gallery" },
-    { id: "redeem", label: "Redeem" },
-    { id: "launch", label: "Launch" },
+  const navItems: { id: NavTab; label: string; icon: React.ReactNode }[] = [
+    { id: "board", label: "Board", icon: <LayoutGrid className="h-4 w-4" /> },
+    {
+      id: "launch",
+      label: "Launch Drop",
+      icon: <PlusCircle className="h-4 w-4" />,
+    },
+    { id: "redeem", label: "Redeem", icon: <Flame className="h-4 w-4" /> },
+    { id: "docs", label: "Docs", icon: <BookOpen className="h-4 w-4" /> },
   ];
 
+  const isViewingDrop = activeTab === "board" && Boolean(selectedDrop);
+
   return (
-    <div className="min-h-screen bg-canvas text-ink flex flex-col lg:flex-row">
-      {/* Desktop Left Editorial Rail (adapted from Figma Minimalist Art Gallery) */}
-      <aside className="hidden lg:flex lg:flex-col lg:justify-between lg:w-[220px] lg:shrink-0 lg:sticky lg:top-0 lg:h-screen px-8 py-8 border-r border-hairline/70">
-        <div className="space-y-16">
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedDropId(null);
-              setActiveTab("drops");
-            }}
-            className="flex items-center gap-2.5 text-left group"
-          >
-            <img
-              src="/brand/logo-dark.jpg"
-              alt="Hanga DBC"
-              className="h-6 w-6 object-cover"
-            />
+    <div className="min-h-screen bg-canvas text-ink flex">
+      {/* DESKTOP LEFT SIDEBAR (OePen Fund layout) */}
+      <aside className="hidden lg:flex lg:w-[228px] lg:shrink-0 lg:flex-col border-r border-hairline bg-rail sticky top-0 h-screen">
+        {/* Brand */}
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedDropId(null);
+            setActiveTab("board");
+          }}
+          className="flex h-14 items-center gap-2.5 border-b border-hairline px-5 text-left"
+        >
+          <img
+            src="/brand/logo-dark.jpg"
+            alt="Hanga DBC"
+            className="h-7 w-7 rounded-md border border-hairline object-cover"
+          />
+          <div className="flex items-center gap-2">
             <span className="font-serif text-xl tracking-tight text-ink">
-              hanga
+              Hanga DBC
             </span>
-            <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.14em] text-vermilion">
-              <span className="h-1.5 w-1.5 rounded-full bg-vermilion" />
+            <span className="rounded bg-vermilion/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-vermilion">
               Devnet
             </span>
-          </button>
+          </div>
+        </button>
 
-          <nav className="flex flex-col gap-3.5" aria-label="Primary">
+        {/* Main menu */}
+        <div className="flex-1 px-3 py-5 space-y-6">
+          <div className="space-y-1">
+            <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-widest text-stone/70">
+              Main Menu
+            </p>
             {navItems.map((item) => {
-              const active = activeTab === item.id && !selectedDrop;
+              const active = activeTab === item.id;
               return (
                 <button
                   key={item.id}
@@ -407,547 +527,745 @@ export function HangaDbcApp() {
                     setSelectedDropId(null);
                     setActiveTab(item.id);
                   }}
-                  className={
-                    "text-left text-sm transition-colors " +
-                    (active
-                      ? "text-ink font-medium"
-                      : "text-stone hover:text-ink")
-                  }
+                  className={`relative flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                    active
+                      ? "bg-gradient-to-r from-vermilion/15 to-transparent text-ink"
+                      : "text-stone hover:bg-surfaceHover/60 hover:text-ink"
+                  }`}
                 >
+                  {active && (
+                    <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full bg-vermilion" />
+                  )}
+                  <span className={active ? "text-vermilion" : "text-stone"}>
+                    {item.icon}
+                  </span>
                   {item.label}
                 </button>
               );
             })}
-            <button
-              type="button"
-              onClick={() => setGuideOpen(true)}
-              className="text-left text-sm text-stone hover:text-ink transition-colors"
-            >
-              How it works
-            </button>
-          </nav>
+          </div>
         </div>
 
-        <div className="space-y-3">
-          {walletAddress ? (
-            <div className="space-y-1.5">
-              <p className="text-xs text-ink tabular-nums">
-                {shortAddress(walletAddress)}
-              </p>
-              <div className="flex items-center justify-between text-xs text-stone tabular-nums">
-                <span>{walletSol.toFixed(3)} SOL</span>
-                <button
-                  type="button"
-                  onClick={handleDisconnectWallet}
-                  aria-label="Disconnect wallet"
-                  className="hover:text-vermilion transition-colors"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setWalletModalOpen(true)}
-              className="text-sm font-medium text-vermilion hover:underline underline-offset-4 transition-colors"
-            >
-              Connect Wallet
-            </button>
-          )}
+        {/* Bottom config / links */}
+        <div className="border-t border-hairline p-4 space-y-2 text-[11px] text-stone">
+          <a
+            href={explorerAddressUrl(HANGA_DBC_CONFIG_KEY)}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center justify-between hover:text-ink transition-colors tabular-nums"
+          >
+            <span>DBC Config</span>
+            <span className="inline-flex items-center gap-0.5">
+              {shortAddress(HANGA_DBC_CONFIG_KEY)}
+              <ArrowUpRight className="h-3 w-3" />
+            </span>
+          </a>
+          <a
+            href="https://www.hangaframes.art"
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center justify-between hover:text-ink transition-colors"
+          >
+            <span>Hanga Store</span>
+            <span className="inline-flex items-center gap-0.5">
+              hangaframes.art
+              <ArrowUpRight className="h-3 w-3" />
+            </span>
+          </a>
         </div>
       </aside>
 
-      {/* Mobile Minimal Top Header */}
-      <header className="lg:hidden sticky top-0 z-30 bg-canvas/95 backdrop-blur-sm border-b border-hairline">
-        <div className="flex items-center justify-between px-5 h-14">
+      {/* MAIN CONTENT SHELL */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* TOP BAR WITH LIVE DEVNET TICKER + CONNECT WALLET */}
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-hairline bg-rail/95 backdrop-blur-md px-4 lg:px-6">
+          {/* Mobile brand */}
           <button
             type="button"
             onClick={() => {
               setSelectedDropId(null);
-              setActiveTab("drops");
+              setActiveTab("board");
             }}
-            className="flex items-center gap-2"
+            className="flex lg:hidden items-center gap-2 shrink-0"
           >
             <img
               src="/brand/logo-dark.jpg"
               alt="Hanga DBC"
-              className="h-5 w-5 object-cover"
+              className="h-6 w-6 rounded border border-hairline object-cover"
             />
-            <span className="font-serif text-lg text-ink">hanga</span>
-            <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.12em] text-vermilion">
-              <span className="h-1.5 w-1.5 rounded-full bg-vermilion" />
+            <span className="font-serif text-lg text-ink">Hanga</span>
+            <span className="rounded bg-vermilion/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-vermilion">
               Devnet
             </span>
           </button>
 
-          {walletAddress ? (
-            <button
-              type="button"
-              onClick={handleDisconnectWallet}
-              className="text-xs text-ink tabular-nums"
-            >
-              {shortAddress(walletAddress)}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setWalletModalOpen(true)}
-              className="text-xs font-medium text-vermilion"
-            >
-              Connect
-            </button>
-          )}
-        </div>
+          {/* Desktop Live Devnet Ticker */}
+          <div className="hidden lg:flex items-center gap-2.5 min-w-0 overflow-x-auto">
+            {tickerItems.length > 0 ? (
+              tickerItems.slice(0, 3).map((item) =>
+                item.href ? (
+                  <a
+                    key={item.id}
+                    href={item.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-2 rounded-lg border border-hairline bg-surface px-3 py-1.5 text-xs whitespace-nowrap hover:border-vermilion/40 transition-colors"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald" />
+                    <span className="font-semibold text-ink">{item.label}</span>
+                    <span className="text-stone tabular-nums">{item.detail}</span>
+                    <ArrowUpRight className="h-3 w-3 text-stone" />
+                  </a>
+                ) : (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={item.onClick}
+                    className="inline-flex items-center gap-2 rounded-lg border border-vermilion/30 bg-vermilion/10 px-3 py-1.5 text-xs whitespace-nowrap hover:bg-vermilion/15 transition-colors"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-vermilion animate-pulse" />
+                    <span className="font-semibold text-ink">{item.label}</span>
+                    <span className="text-ink/80 tabular-nums">{item.detail}</span>
+                  </button>
+                )
+              )
+            ) : (
+              <span className="text-xs text-stone">
+                {loadingPools ? "Syncing Solana Devnet…" : "Meteora DBC · Devnet"}
+              </span>
+            )}
+          </div>
 
-        <nav
-          className="flex items-center gap-6 px-5 h-10 border-t border-hairline/60 text-xs"
-          aria-label="Mobile navigation"
-        >
-          {navItems.map((item) => {
-            const active = activeTab === item.id && !selectedDrop;
-            return (
+          {/* Right actions: Hanga link + Connect Wallet */}
+          <div className="flex items-center gap-2 shrink-0">
+            <a
+              href="https://www.hangaframes.art"
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Hanga Frames"
+              className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-lg border border-hairline bg-surface text-stone hover:text-ink hover:border-stone/50 transition-colors"
+            >
+              <Globe className="h-4 w-4" />
+            </a>
+
+            {walletAddress ? (
+              <div className="flex items-center gap-1.5 rounded-lg border border-hairline bg-surface px-2.5 py-1.5">
+                <span className="h-2 w-2 rounded-full bg-emerald" />
+                <span className="text-xs font-semibold text-ink tabular-nums">
+                  {walletSol.toFixed(2)} SOL
+                </span>
+                <span className="hidden sm:inline text-xs text-stone tabular-nums">
+                  · {shortAddress(walletAddress)}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleDisconnectWallet}
+                  aria-label="Disconnect wallet"
+                  className="ml-1 rounded p-1 text-stone hover:bg-surfaceHover hover:text-ink transition-colors"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : (
               <button
-                key={item.id}
                 type="button"
                 onClick={() => {
-                  setSelectedDropId(null);
-                  setActiveTab(item.id);
+                  setWalletError(null);
+                  setWalletModalOpen(true);
                 }}
-                className={active ? "text-ink font-medium" : "text-stone"}
+                className="inline-flex items-center gap-2 rounded-lg border border-hairline bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:border-vermilion/60 hover:bg-surfaceHover transition-colors"
               >
-                {item.label}
+                <Wallet className="h-3.5 w-3.5 text-vermilion" />
+                Connect Wallet
               </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => setGuideOpen(true)}
-            className="text-stone ml-auto"
-          >
-            Guide
-          </button>
-        </nav>
-      </header>
+            )}
+          </div>
+        </header>
 
-      {/* Right Main Gallery Canvas */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        <main className="w-full max-w-[1080px] mx-auto px-5 sm:px-10 lg:px-14 py-6 sm:py-8 lg:py-9 flex-1">
-          {selectedDrop ? (
+        {/* PAGE BODY */}
+        <main className="flex-1 mx-auto w-full max-w-[1280px] px-4 sm:px-6 py-5 sm:py-7">
+          {poolsError && (
+            <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-vermilion/40 bg-vermilion/10 px-4 py-3 text-xs text-ink">
+              <span>{poolsError}</span>
+              <button
+                type="button"
+                onClick={() => fetchDevnetState(walletAddress)}
+                className="inline-flex items-center gap-1 font-semibold text-vermilion hover:underline"
+              >
+                <RefreshCw className="h-3 w-3" />
+                Retry
+              </button>
+            </div>
+          )}
+
+          {/* VIEW 1: TOKEN / DROP PAGE */}
+          {activeTab === "board" && selectedDrop && (
             <DropTerminal
+              key={selectedDrop.id}
               drop={selectedDrop}
               walletAddress={walletAddress}
               walletSol={walletSol}
-              userHolding={
+              userTokenBalance={
                 selectedDrop.baseMint
                   ? tokenBalances[selectedDrop.baseMint] || 0
                   : 0
               }
-              activities={activities}
               onBack={() => setSelectedDropId(null)}
-              onOpenWalletModal={() => setWalletModalOpen(true)}
-              onRefreshDevnet={() => fetchDevnetState(walletAddress)}
+              onOpenWalletModal={() => {
+                setWalletError(null);
+                setWalletModalOpen(true);
+              }}
+              onRefreshState={() => fetchDevnetState(walletAddress)}
               onLiveSwap={handleLiveSwap}
               onGoToRedeem={(id) => {
                 setRedeemTargetDropId(id);
                 setSelectedDropId(null);
                 setActiveTab("redeem");
               }}
+              onLaunchCurated={handleLaunchFromCurated}
+              initialBuySheetOpen={openBuyOnSelect}
             />
-          ) : activeTab === "redeem" ? (
+          )}
+
+          {/* VIEW 2: BOARD (DROPS HOME) */}
+          {activeTab === "board" && !selectedDrop && (
+            <div className="animate-gallery space-y-8 pb-20 lg:pb-10">
+              {/* FEATURED LIVE DROP HERO ("King" Token Hero) */}
+              {featuredLiveDrop && (
+                <section className="mx-auto max-w-3xl space-y-5">
+                  <div className="rounded-2xl border border-hairline bg-surface p-5 sm:p-6 shadow-frame-sm">
+                    <div className="flex flex-col sm:flex-row items-center sm:items-stretch gap-6">
+                      {/* Artwork */}
+                      <button
+                        type="button"
+                        onClick={() => openDrop(featuredLiveDrop.id, false)}
+                        className="shrink-0 group focus:outline-none"
+                      >
+                        <FramedArtwork
+                          src={featuredLiveDrop.image}
+                          alt={featuredLiveDrop.title}
+                          finish={featuredLiveDrop.defaultFinish}
+                          size="md"
+                          priority
+                          className="w-[170px] sm:w-[190px] group-hover:-translate-y-0.5"
+                        />
+                      </button>
+
+                      {/* Info & Buy-First Actions */}
+                      <div className="flex-1 min-w-0 w-full flex flex-col justify-between gap-4 text-center sm:text-left">
+                        <div className="space-y-1.5">
+                          <div className="inline-flex items-center gap-2">
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-vermilion/15 border border-vermilion/35 px-2.5 py-0.5 text-[11px] font-semibold text-vermilion">
+                              <span className="h-1.5 w-1.5 rounded-full bg-vermilion animate-pulse" />
+                              LIVE DROP
+                            </span>
+                            <span className="text-xs font-semibold text-stone">
+                              ${featuredLiveDrop.symbol}
+                            </span>
+                          </div>
+
+                          <h1 className="font-serif text-3xl sm:text-4xl text-ink tracking-tight leading-tight">
+                            {featuredLiveDrop.title}
+                          </h1>
+
+                          <p className="text-xs text-stone">
+                            CREATED BY:{" "}
+                            <span className="font-medium text-vermilion">
+                              {featuredLiveDrop.artist}
+                            </span>
+                          </p>
+
+                          <p className="text-xs text-stone">
+                            50-edition framed print · Burn 1 token for 3-day Hanga
+                            delivery.
+                          </p>
+                        </div>
+
+                        {/* Progress + Spot Price */}
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between text-xs tabular-nums">
+                            <span className="text-stone">
+                              SPOT PRICE{" "}
+                              <strong className="text-ink font-semibold ml-1">
+                                {getCurrentPrice(featuredLiveDrop).toFixed(4)} SOL
+                              </strong>
+                            </span>
+                            <span className="text-stone">
+                              {getRemainingPhysicalFrames(featuredLiveDrop)} /{" "}
+                              {featuredLiveDrop.editionCap} left
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-rail">
+                            <div
+                              className="h-full rounded-full bg-emerald"
+                              style={{
+                                width: `${Math.max(
+                                  3,
+                                  Math.min(
+                                    100,
+                                    getGraduationProgress(featuredLiveDrop)
+                                  )
+                                )}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Primary Buy + Launch CTA */}
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => openDrop(featuredLiveDrop.id, true)}
+                            className="flex-1 rounded-lg bg-vermilion px-5 py-3 text-sm font-semibold text-white shadow-glow-accent hover:bg-vermilionDeep transition-colors"
+                          >
+                            Buy ${featuredLiveDrop.symbol}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLaunchPrefill(null);
+                              setActiveTab("launch");
+                            }}
+                            className="rounded-lg border border-hairline bg-ink px-5 py-3 text-sm font-semibold text-canvas hover:bg-white transition-colors"
+                          >
+                            Launch a Drop
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              {/* REAL DEVNET STATS STRIP (4 Tiles with vermilion corner brackets) */}
+              <section className="relative rounded-xl border border-hairline bg-surface/70 px-4 py-5">
+                {/* Corner accents */}
+                <span className="pointer-events-none absolute -bottom-px -left-px h-3.5 w-3.5 border-b-2 border-l-2 border-vermilion rounded-bl-sm" />
+                <span className="pointer-events-none absolute -top-px -right-px h-3.5 w-3.5 border-t-2 border-r-2 border-vermilion rounded-tr-sm" />
+
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 divide-y sm:divide-y-0 lg:divide-x divide-hairline/70 text-center">
+                  <div className="pt-1 sm:pt-0">
+                    <p className="text-xl sm:text-2xl font-bold text-ink tabular-nums">
+                      {realStats.liveCount}
+                    </p>
+                    <p className="text-xs text-stone mt-0.5">Live Devnet Drops</p>
+                  </div>
+                  <div className="pt-3 sm:pt-0">
+                    <p className="text-xl sm:text-2xl font-bold text-ink tabular-nums">
+                      {realStats.totalReserve.toFixed(2)} SOL
+                    </p>
+                    <p className="text-xs text-stone mt-0.5">Curve Liquidity</p>
+                  </div>
+                  <div className="pt-3 lg:pt-0">
+                    <p className="text-xl sm:text-2xl font-bold text-ink tabular-nums">
+                      {realStats.totalArtistFees.toFixed(4)} SOL
+                    </p>
+                    <p className="text-xs text-stone mt-0.5">Artist Fees (80%)</p>
+                  </div>
+                  <div className="pt-3 lg:pt-0">
+                    <p className="text-xl sm:text-2xl font-bold text-ink tabular-nums">
+                      {realStats.totalRedeemed}
+                    </p>
+                    <p className="text-xs text-stone mt-0.5">Frames Redeemed</p>
+                  </div>
+                </div>
+              </section>
+
+              {/* SEARCH + SORT + LIVE TOGGLE + VIEW SWITCHER */}
+              <section className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-stone" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search art drops or ticker…"
+                    className="w-full rounded-lg border border-hairline bg-surface pl-10 pr-4 py-2.5 text-xs text-ink outline-none focus:border-vermilion placeholder:text-stone"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <select
+                    value={sortMode}
+                    onChange={(e) => setSortMode(e.target.value as SortMode)}
+                    aria-label="Sort drops"
+                    className="rounded-lg border border-hairline bg-surface px-3 py-2.5 text-xs text-ink outline-none focus:border-vermilion"
+                  >
+                    <option value="live">Live First</option>
+                    <option value="price">Price: High → Low</option>
+                    <option value="progress">Curve Progress</option>
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={() => setLiveOnly((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2.5 text-xs font-medium transition-colors ${
+                      liveOnly
+                        ? "border-vermilion bg-vermilion/15 text-ink"
+                        : "border-hairline bg-surface text-stone hover:text-ink"
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        liveOnly ? "bg-vermilion" : "bg-stone/50"
+                      }`}
+                    />
+                    Live Only
+                  </button>
+
+                  <div className="hidden sm:flex items-center rounded-lg border border-hairline bg-surface p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("grid")}
+                      aria-label="Grid view"
+                      className={`rounded-md p-2 transition-colors ${
+                        viewMode === "grid"
+                          ? "bg-surfaceHover text-ink"
+                          : "text-stone hover:text-ink"
+                      }`}
+                    >
+                      <LayoutGrid className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("list")}
+                      aria-label="List view"
+                      className={`rounded-md p-2 transition-colors ${
+                        viewMode === "list"
+                          ? "bg-surfaceHover text-ink"
+                          : "text-stone hover:text-ink"
+                      }`}
+                    >
+                      <List className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              {/* 4-COLUMN DROP CARD GRID (OR LIST VIEW) */}
+              {viewMode === "grid" ? (
+                <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                  {filteredDrops.map((drop) => {
+                    const isLive = Boolean(drop.isLiveDevnet);
+                    const price = getCurrentPrice(drop);
+                    const progress = getGraduationProgress(drop);
+                    const rem = getRemainingPhysicalFrames(drop);
+                    return (
+                      <article
+                        key={drop.id}
+                        className="group flex flex-col overflow-hidden rounded-xl border border-hairline bg-surface hover:border-stone/50 transition-all"
+                      >
+                        {/* Artwork Top */}
+                        <button
+                          type="button"
+                          onClick={() => openDrop(drop.id, false)}
+                          className="relative aspect-[4/3] w-full overflow-hidden bg-[#0D0D11] text-left focus:outline-none"
+                        >
+                          <img
+                            src={drop.image}
+                            alt={drop.title}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                          />
+                          <span
+                            className={`absolute top-2.5 right-2.5 rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider backdrop-blur-md ${
+                              isLive
+                                ? "bg-vermilion text-white"
+                                : "bg-black/70 text-stone border border-white/10"
+                            }`}
+                          >
+                            {isLive ? "Live · DBC" : "Coming Soon"}
+                          </span>
+                        </button>
+
+                        {/* Card Body */}
+                        <div className="flex flex-1 flex-col justify-between p-4 space-y-3">
+                          <div className="space-y-1">
+                            <p className="text-[10px] uppercase tracking-wider text-stone">
+                              Created by:{" "}
+                              <span className="font-semibold text-vermilion">
+                                {drop.artist}
+                              </span>
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => openDrop(drop.id, false)}
+                              className="block text-left"
+                            >
+                              <h2 className="text-base font-semibold text-ink group-hover:text-vermilion transition-colors">
+                                {drop.title}{" "}
+                                <span className="text-xs font-normal text-stone">
+                                  (${drop.symbol})
+                                </span>
+                              </h2>
+                            </button>
+                            <p className="line-clamp-1 text-xs text-stone">
+                              {drop.description}
+                            </p>
+                          </div>
+
+                          <div className="space-y-2.5 pt-1">
+                            {isLive ? (
+                              <>
+                                <div className="space-y-1">
+                                  <div className="flex items-center justify-between text-[11px] tabular-nums">
+                                    <span className="font-semibold text-ink">
+                                      {price.toFixed(4)} SOL
+                                    </span>
+                                    <span className="text-stone">
+                                      {rem}/{drop.editionCap} left
+                                    </span>
+                                  </div>
+                                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-rail">
+                                    <div
+                                      className="h-full rounded-full bg-emerald"
+                                      style={{
+                                        width: `${Math.max(
+                                          3,
+                                          Math.min(100, progress)
+                                        )}%`,
+                                      }}
+                                    />
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => openDrop(drop.id, true)}
+                                  className="w-full rounded-lg bg-vermilion py-2 text-xs font-semibold text-white hover:bg-vermilionDeep transition-colors"
+                                >
+                                  Buy ${drop.symbol}
+                                </button>
+                              </>
+                            ) : (
+                              <div className="flex items-center justify-between border-t border-hairline pt-2.5">
+                                <span className="text-[11px] font-medium uppercase tracking-wider text-stone">
+                                  Coming soon
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => openDrop(drop.id, false)}
+                                  className="text-[11px] font-medium text-ink/80 hover:text-vermilion transition-colors"
+                                >
+                                  Preview →
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </section>
+              ) : (
+                <section className="rounded-xl border border-hairline bg-surface divide-y divide-hairline">
+                  {filteredDrops.map((drop) => {
+                    const isLive = Boolean(drop.isLiveDevnet);
+                    return (
+                      <div
+                        key={drop.id}
+                        className="flex items-center justify-between gap-4 p-3.5 hover:bg-surfaceHover/60 transition-colors"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => openDrop(drop.id, false)}
+                          className="flex items-center gap-3.5 min-w-0 text-left"
+                        >
+                          <img
+                            src={drop.image}
+                            alt={drop.title}
+                            loading="lazy"
+                            className="h-12 w-12 rounded-lg object-cover border border-hairline shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-ink truncate">
+                              {drop.title}{" "}
+                              <span className="text-xs font-normal text-stone">
+                                (${drop.symbol})
+                              </span>
+                            </p>
+                            <p className="text-xs text-stone truncate">
+                              {drop.artist} · {drop.origin}
+                            </p>
+                          </div>
+                        </button>
+
+                        <div className="flex items-center gap-4 shrink-0">
+                          {isLive ? (
+                            <>
+                              <div className="hidden sm:block text-right tabular-nums">
+                                <p className="text-xs font-semibold text-ink">
+                                  {getCurrentPrice(drop).toFixed(4)} SOL
+                                </p>
+                                <p className="text-[11px] text-stone">
+                                  {getRemainingPhysicalFrames(drop)}/
+                                  {drop.editionCap} left
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => openDrop(drop.id, true)}
+                                className="rounded-lg bg-vermilion px-4 py-2 text-xs font-semibold text-white hover:bg-vermilionDeep"
+                              >
+                                Buy
+                              </button>
+                            </>
+                          ) : (
+                            <span className="rounded-md border border-hairline bg-rail px-2.5 py-1 text-[11px] text-stone">
+                              Coming soon
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </section>
+              )}
+            </div>
+          )}
+
+          {/* VIEW 3: LAUNCH DROP */}
+          {activeTab === "launch" && (
+            <LaunchStudio
+              walletAddress={walletAddress}
+              prefill={launchPrefill}
+              onOpenWalletModal={() => {
+                setWalletError(null);
+                setWalletModalOpen(true);
+              }}
+              onLiveLaunchDrop={handleLiveLaunchDrop}
+            />
+          )}
+
+          {/* VIEW 4: REDEEM STUDIO */}
+          {activeTab === "redeem" && (
             <RedeemStudio
               drops={allDrops}
               walletAddress={walletAddress}
               holdings={tokenBalances}
               redemptions={redemptions}
               initialDropId={redeemTargetDropId}
-              onOpenWalletModal={() => setWalletModalOpen(true)}
+              onOpenWalletModal={() => {
+                setWalletError(null);
+                setWalletModalOpen(true);
+              }}
               onLiveBurnRedeem={handleLiveBurnRedeem}
             />
-          ) : activeTab === "launch" ? (
-            <LaunchStudio
-              walletAddress={walletAddress}
-              prefill={launchPrefill}
-              onOpenWalletModal={() => setWalletModalOpen(true)}
-              onLiveLaunchDrop={handleLiveLaunchDrop}
-            />
-          ) : (
-            <div className="space-y-12 sm:space-y-16 animate-gallery">
-              {/* Top Editorial Strip */}
-              {featuredLiveDrop && (
-                <section
-                  aria-label="Live exhibition status"
-                  className="grid grid-cols-2 sm:grid-cols-4 gap-6 border-b border-hairline pb-6 text-xs"
-                >
-                  <div className="text-stone">On View</div>
-                  <div>
-                    <p className="text-ink font-medium">
-                      {featuredLiveDrop.title}
-                    </p>
-                    <p className="font-serif italic text-sm text-stone tabular-nums">
-                      {getCurrentPrice(featuredLiveDrop).toFixed(4)} SOL
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedDropId(featuredLiveDrop.id)}
-                      className="text-vermilion hover:underline mt-1 inline-block"
-                    >
-                      {"Trade $" + featuredLiveDrop.symbol}
-                    </button>
-                  </div>
-                  <div className="hidden sm:block">
-                    <p className="text-ink font-medium">Meteora DBC</p>
-                    <p className="font-serif italic text-sm text-stone tabular-nums">
-                      {getGraduationProgress(featuredLiveDrop).toFixed(1)}% to
-                      DAMM v2
-                    </p>
-                    {featuredLiveDrop.poolAddress && (
-                      <a
-                        href={explorerAddressUrl(featuredLiveDrop.poolAddress)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-vermilion hover:underline mt-1 inline-block"
-                      >
-                        Pool
-                      </a>
-                    )}
-                  </div>
-                  <div className="hidden sm:block">
-                    <p className="text-ink font-medium">Hanga Frames</p>
-                    <p className="font-serif italic text-sm text-stone tabular-nums">
-                      {featuredLiveDrop.redeemedCount}/
-                      {featuredLiveDrop.editionCap} burned
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRedeemTargetDropId(featuredLiveDrop.id);
-                        setActiveTab("redeem");
-                      }}
-                      className="text-vermilion hover:underline mt-1 inline-block"
-                    >
-                      Redeem
-                    </button>
-                  </div>
-                </section>
-              )}
+          )}
 
-              {/* Restrained Gallery Statement */}
-              <section className="max-w-2xl">
-                <h1 className="font-serif text-4xl sm:text-[52px] leading-[1.06] tracking-[-0.015em] text-ink">
-                  Limited-edition framed art, priced onchain.
+          {/* VIEW 5: DOCS */}
+          {activeTab === "docs" && (
+            <div className="animate-gallery max-w-2xl space-y-5 pb-20 lg:pb-10">
+              <div className="space-y-1">
+                <h1 className="font-serif text-3xl sm:text-4xl text-ink">
+                  How Hanga DBC Works
                 </h1>
-              </section>
+                <p className="text-xs text-stone">
+                  Meteora Dynamic Bonding Curve · Solana Devnet · Fulfilled by Hanga
+                </p>
+              </div>
 
-              {/* Hero Live Artwork Exhibition */}
-              {poolsError ? (
-                <div className="border border-hairline bg-surface p-6 flex items-center justify-between gap-4 text-xs">
-                  <span className="text-vermilion">{poolsError}</span>
-                  <button
-                    type="button"
-                    onClick={() => fetchDevnetState(walletAddress)}
-                    className="underline text-ink"
-                  >
-                    Retry
-                  </button>
-                </div>
-              ) : loadingPools && !featuredLiveDrop ? (
-                <div className="h-[420px] bg-plinth animate-pulse" />
-              ) : (
-                featuredLiveDrop && (
-                  <section className="space-y-5">
-                    <div
-                      onClick={() => setSelectedDropId(featuredLiveDrop.id)}
-                      className="group cursor-pointer bg-plinth px-6 py-12 sm:px-16 sm:py-16 flex items-center justify-center transition-colors hover:bg-[#EAE6DE]"
-                    >
-                      <div className="w-[240px] sm:w-[320px] group-hover:-translate-y-1 transition-transform duration-500">
-                        <FramedArtwork
-                          src={featuredLiveDrop.image}
-                          alt={featuredLiveDrop.title}
-                          finish={featuredLiveDrop.defaultFinish}
-                          size="lg"
-                          priority
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-5 pt-1">
-                      <div>
-                        <p className="font-serif text-2xl sm:text-3xl text-ink">
-                          {featuredLiveDrop.title}
-                        </p>
-                        <p className="text-sm text-stone mt-0.5 tabular-nums">
-                          {featuredLiveDrop.artist} ·{" "}
-                          {getCurrentPrice(featuredLiveDrop).toFixed(4)} SOL ·{" "}
-                          {getRemainingPhysicalFrames(featuredLiveDrop)}/
-                          {featuredLiveDrop.editionCap} left
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-4">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedDropId(featuredLiveDrop.id)}
-                          className="bg-ink px-6 py-2.5 text-xs font-medium text-canvas hover:bg-ink/85 transition-colors"
-                        >
-                          {"Trade $" + featuredLiveDrop.symbol}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRedeemTargetDropId(featuredLiveDrop.id);
-                            setActiveTab("redeem");
-                          }}
-                          className="text-xs text-stone hover:text-vermilion transition-colors"
-                        >
-                          Redeem
-                        </button>
-                      </div>
-                    </div>
-                  </section>
-                )
-              )}
-
-              {/* Extra live devnet drops if any */}
-              {extraLiveDrops.length > 0 && (
-                <section className="space-y-6 border-t border-hairline pt-10">
-                  <p className="text-xs text-stone">More live drops</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
-                    {extraLiveDrops.map((drop) => (
-                      <article
-                        key={drop.id}
-                        onClick={() => setSelectedDropId(drop.id)}
-                        className="group cursor-pointer space-y-3.5"
-                      >
-                        <div className="bg-plinth aspect-[4/5] p-8 flex items-center justify-center">
-                          <div className="w-[74%] group-hover:-translate-y-1 transition-transform duration-500">
-                            <FramedArtwork
-                              src={drop.image}
-                              alt={drop.title}
-                              finish={drop.defaultFinish}
-                              size="md"
-                            />
-                          </div>
-                        </div>
-                        <div className="flex items-baseline justify-between gap-2">
-                          <div>
-                            <h2 className="font-serif text-xl text-ink">
-                              {drop.title}
-                            </h2>
-                            <p className="text-xs text-stone">{drop.artist}</p>
-                          </div>
-                          <span className="text-xs tabular-nums text-ink">
-                            {getCurrentPrice(drop).toFixed(4)} SOL
-                          </span>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {/* Curated Hanga Editions — 3x2 Gallery Grid */}
-              <section className="space-y-8 border-t border-hairline pt-10">
-                <div className="flex items-baseline justify-between">
-                  <p className="text-xs text-stone">Curated Editions</p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLaunchPrefill(null);
-                      setActiveTab("launch");
-                    }}
-                    className="text-xs text-vermilion hover:underline"
-                  >
-                    New drop →
-                  </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="rounded-xl border border-hairline bg-surface p-5 space-y-1.5">
+                  <p className="text-xs font-semibold text-vermilion">01 · Curve</p>
+                  <h2 className="text-sm font-semibold text-ink">
+                    50-Edition Bonding Curve
+                  </h2>
+                  <p className="text-xs text-stone leading-relaxed">
+                    Every art drop launches with 50 capped tokens. Price moves
+                    along Meteora&apos;s DBC curve as collectors buy and sell.
+                  </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
-                  {curatedDrops.map((drop) => (
-                    <article
-                      key={drop.id}
-                      onClick={() => openCuratedInLaunch(drop)}
-                      className="group cursor-pointer space-y-3.5"
-                    >
-                      <div className="bg-plinth aspect-[4/5] p-8 flex items-center justify-center transition-colors group-hover:bg-[#EAE6DE]">
-                        <div className="w-[74%] group-hover:-translate-y-1 transition-transform duration-500">
-                          <FramedArtwork
-                            src={drop.image}
-                            alt={drop.title}
-                            finish={drop.defaultFinish}
-                            size="md"
-                          />
-                        </div>
-                      </div>
-                      <div className="flex items-baseline justify-between gap-2">
-                        <div>
-                          <h2 className="font-serif text-xl text-ink">
-                            {drop.title}
-                          </h2>
-                          <p className="text-xs text-stone">{drop.artist}</p>
-                        </div>
-                        <span className="text-xs text-stone group-hover:text-vermilion transition-colors">
-                          →
-                        </span>
-                      </div>
-                    </article>
-                  ))}
+                <div className="rounded-xl border border-hairline bg-surface p-5 space-y-1.5">
+                  <p className="text-xs font-semibold text-vermilion">
+                    02 · Royalties
+                  </p>
+                  <h2 className="text-sm font-semibold text-ink">
+                    Anti-Sniper + 80% Artist Share
+                  </h2>
+                  <p className="text-xs text-stone leading-relaxed">
+                    Launch fees decay from 15% to 3% over 15 minutes to deter
+                    bots. 80% of all trading fees accrue to the artist.
+                  </p>
                 </div>
-              </section>
+
+                <div className="rounded-xl border border-hairline bg-surface p-5 space-y-1.5">
+                  <p className="text-xs font-semibold text-vermilion">
+                    03 · Graduation
+                  </p>
+                  <h2 className="text-sm font-semibold text-ink">
+                    Meteora DAMM v2 Pool
+                  </h2>
+                  <p className="text-xs text-stone leading-relaxed">
+                    At ~2.79 SOL in reserve, liquidity migrates automatically
+                    into a Meteora DAMM v2 pool for perpetual trading.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-hairline bg-surface p-5 space-y-1.5">
+                  <p className="text-xs font-semibold text-vermilion">
+                    04 · Physical Print
+                  </p>
+                  <h2 className="text-sm font-semibold text-ink">
+                    Burn 1 Token → Framed Art
+                  </h2>
+                  <p className="text-xs text-stone leading-relaxed">
+                    Holders can burn 1 token anytime to redeem a museum-framed
+                    print shipped by Hanga within 3 business days.
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-hairline bg-surface p-4 flex items-center justify-between text-xs">
+                <span className="text-stone">Devnet DBC Config</span>
+                <a
+                  href={explorerAddressUrl(HANGA_DBC_CONFIG_KEY)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-vermilion hover:underline tabular-nums"
+                >
+                  {shortAddress(HANGA_DBC_CONFIG_KEY)}
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </a>
+              </div>
             </div>
           )}
         </main>
-
-        {/* Quiet Editorial Footer */}
-        <footer className="w-full max-w-[1080px] mx-auto px-5 sm:px-10 lg:px-14 py-8 border-t border-hairline flex flex-wrap items-center justify-between gap-4 text-xs text-stone">
-          <span>Hanga DBC · Solana Devnet</span>
-          <div className="flex items-center gap-5">
-            <a
-              href={explorerAddressUrl(HANGA_DBC_CONFIG_KEY)}
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-ink transition-colors"
-            >
-              Config {shortAddress(HANGA_DBC_CONFIG_KEY)}
-            </a>
-            <a
-              href="https://www.hangaframes.art"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-ink transition-colors"
-            >
-              hangaframes.art
-            </a>
-          </div>
-        </footer>
       </div>
 
-      {/* Minimal "How it works" Sheet */}
-      {guideOpen && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end bg-ink/35 backdrop-blur-[2px]"
-          onClick={() => setGuideOpen(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="How Hanga DBC works"
-            className="w-full max-w-md bg-canvas h-full border-l border-hairline p-7 sm:p-9 overflow-y-auto space-y-8 animate-gallery"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <p className="font-serif text-2xl text-ink">How it works</p>
-              <button
-                type="button"
-                onClick={() => setGuideOpen(false)}
-                aria-label="Close guide"
-                className="p-1 text-stone hover:text-ink"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <ol className="space-y-5 text-sm text-stone border-y border-hairline py-6">
-              <li className="flex gap-3">
-                <span className="font-serif italic text-ink">01</span>
-                <span>
-                  <strong className="text-ink font-medium">50-edition curve.</strong>{" "}
-                  Each print launches on Meteora DBC with anti-sniper fee decay
-                  (15% → 3% over 15 min).
-                </span>
-              </li>
-              <li className="flex gap-3">
-                <span className="font-serif italic text-ink">02</span>
-                <span>
-                  <strong className="text-ink font-medium">80% artist fees.</strong>{" "}
-                  Every buy and sell streams royalties to the artist and
-                  migrates to DAMM v2 at 2.79 SOL.
-                </span>
-              </li>
-              <li className="flex gap-3">
-                <span className="font-serif italic text-ink">03</span>
-                <span>
-                  <strong className="text-ink font-medium">Burn to frame.</strong>{" "}
-                  Burn 1 token anytime to receive a framed print from Hanga in 3
-                  business days.
-                </span>
-              </li>
-            </ol>
-
-            <div className="space-y-2.5 text-xs">
-              <p className="text-stone">Verified Solana Devnet links</p>
-              <div className="divide-y divide-hairline border-y border-hairline">
-                {[
-                  {
-                    label: "DBC Config",
-                    href: explorerAddressUrl(HANGA_DBC_CONFIG_KEY),
-                    val: shortAddress(HANGA_DBC_CONFIG_KEY),
-                  },
-                  {
-                    label: "$DUSK Pool",
-                    href: explorerAddressUrl(
-                      HANGA_DBC_DEPLOYMENT.featuredDrop.poolAddress
-                    ),
-                    val: shortAddress(
-                      HANGA_DBC_DEPLOYMENT.featuredDrop.poolAddress
-                    ),
-                  },
-                  {
-                    label: "$DUSK Mint",
-                    href: explorerAddressUrl(
-                      HANGA_DBC_DEPLOYMENT.featuredDrop.baseMint
-                    ),
-                    val: shortAddress(
-                      HANGA_DBC_DEPLOYMENT.featuredDrop.baseMint
-                    ),
-                  },
-                  {
-                    label: "Verified Buy Tx",
-                    href: explorerTxUrl(
-                      HANGA_DBC_DEPLOYMENT.featuredDrop.buyTx
-                    ),
-                    val: shortAddress(
-                      HANGA_DBC_DEPLOYMENT.featuredDrop.buyTx
-                    ),
-                  },
-                  {
-                    label: "Verified Burn Tx",
-                    href: explorerTxUrl(
-                      HANGA_DBC_DEPLOYMENT.featuredDrop.burnTx
-                    ),
-                    val: shortAddress(
-                      HANGA_DBC_DEPLOYMENT.featuredDrop.burnTx
-                    ),
-                  },
-                ].map((row) => (
-                  <a
-                    key={row.label}
-                    href={row.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center justify-between py-2.5 hover:text-vermilion transition-colors"
-                  >
-                    <span className="text-ink">{row.label}</span>
-                    <span className="inline-flex items-center gap-1 text-stone tabular-nums">
-                      {row.val}
-                      <ArrowUpRight className="h-3 w-3" />
-                    </span>
-                  </a>
-                ))}
-              </div>
-            </div>
+      {/* MOBILE BOTTOM NAVIGATION (hidden when viewing a Drop so the Sticky Buy Bar owns the bottom) */}
+      {!isViewingDrop && (
+        <nav className="fixed bottom-0 inset-x-0 z-30 lg:hidden border-t border-hairline bg-rail/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]">
+          <div className="grid grid-cols-4">
+            {navItems.map((item) => {
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedDropId(null);
+                    setActiveTab(item.id);
+                  }}
+                  className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors ${
+                    active ? "text-vermilion" : "text-stone hover:text-ink"
+                  }`}
+                >
+                  {item.icon}
+                  <span>{item.label === "Launch Drop" ? "Launch" : item.label}</span>
+                </button>
+              );
+            })}
           </div>
-        </div>
+        </nav>
       )}
 
       <WalletModal
         open={walletModalOpen}
         connecting={walletConnecting}
         error={walletError}
-        onClose={() => {
-          setWalletModalOpen(false);
-          setWalletError(null);
-        }}
+        onClose={() => setWalletModalOpen(false)}
         onConnect={handleConnectWallet}
       />
     </div>

@@ -192,7 +192,7 @@ export async function POST(req: NextRequest) {
       const metaParams = new URLSearchParams({
         name: cleanName,
         symbol: cleanSymbol,
-        artist: (artist || "Independent Artist").slice(0, 48),
+        artist: (artist || "Hanga Studio").slice(0, 48),
         origin: (origin || "Lagos, Nigeria").slice(0, 48),
         image: image || "/art/indigo-study.jpg",
         description: (
